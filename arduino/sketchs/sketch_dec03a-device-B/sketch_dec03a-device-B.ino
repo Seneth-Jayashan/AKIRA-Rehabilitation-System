@@ -17,6 +17,7 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#include <esp_bt.h>
 
 // =====================================
 // DEVICE IDENTIFICATION
@@ -350,6 +351,9 @@ void calibrateGyroscope() {
 
 void initBLE() {
   BLEDevice::init(BLE_DEVICE_NAME);
+  // Reduce peak TX current draw for stable battery operation (0 dBm is ideal for 2-5m range)
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_N0);
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_N0);
   BLEDevice::setMTU(247);
   pServer = BLEDevice::createServer();
   pServer->setCallbacks(new AkiraServerCallbacks());
@@ -383,6 +387,11 @@ void initBLE() {
 void setup() {
 
   Serial.begin(115200);
+
+#ifdef LED_BUILTIN
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);
+#endif
 
   delay(1000);
 
@@ -532,6 +541,15 @@ void loop() {
   if (deviceConnected && !oldDeviceConnected) {
     oldDeviceConnected = deviceConnected;
   }
+
+#ifdef LED_BUILTIN
+  // Solid ON when BLE connected, slow blink when advertising
+  if (deviceConnected) {
+    digitalWrite(LED_BUILTIN, LOW);
+  } else {
+    digitalWrite(LED_BUILTIN, ((nowMs / 500) % 2 == 0) ? LOW : HIGH);
+  }
+#endif
 
   // CSV output
   Serial.printf(
