@@ -48,14 +48,27 @@ class BleManager @Inject constructor(
     private val adapter: BluetoothAdapter? get() = bluetoothManager.adapter
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var gatt: BluetoothGatt? = null
-    private val packetTracker = PacketStatsTracker(targetHz = 100)
+    private val gattBySlot = mutableMapOf<DeviceSlot, BluetoothGatt?>()
+    private val trackerBySlot = mapOf(
+        DeviceSlot.A to PacketStatsTracker(targetHz = 100),
+        DeviceSlot.B to PacketStatsTracker(targetHz = 100)
+    )
+    private val latestPacketBySlot = mutableMapOf<DeviceSlot, ImuPacket?>()
+
+    private val _dualConnectionState = MutableStateFlow(DualBleConnectionState())
+    val dualConnectionState: StateFlow<DualBleConnectionState> = _dualConnectionState.asStateFlow()
 
     private val _connectionState = MutableStateFlow<BleConnectionState>(BleConnectionState.Disconnected)
     val connectionState: StateFlow<BleConnectionState> = _connectionState.asStateFlow()
 
     private val _discoveredDevices = MutableStateFlow<List<DiscoveredBleDevice>>(emptyList())
     val discoveredDevices: StateFlow<List<DiscoveredBleDevice>> = _discoveredDevices.asStateFlow()
+
+    private val _linkStatsA = MutableStateFlow(BleLinkStats())
+    val linkStatsA: StateFlow<BleLinkStats> = _linkStatsA.asStateFlow()
+
+    private val _linkStatsB = MutableStateFlow(BleLinkStats())
+    val linkStatsB: StateFlow<BleLinkStats> = _linkStatsB.asStateFlow()
 
     private val _linkStats = MutableStateFlow(BleLinkStats())
     val linkStats: StateFlow<BleLinkStats> = _linkStats.asStateFlow()
@@ -318,36 +331,82 @@ class BleManager @Inject constructor(
         }
     }
 
-    fun connect(deviceAddress: String) {
+    private fun updateSlotState(slot: DeviceSlot, state: BleConnectionState) {
+        val current = _dualConnectionState.value
+        val updated = when (slot) {
+            DeviceSlot.A -> current.copy(deviceA = state)
+            DeviceSlot.B -> current.copy(deviceB = state)
+        }
+        _dualConnectionState.value = updated
+        // Keep legacy single connectionState in sync for backward compatibility
+        _connectionState.value = when {
+            updated.deviceA is BleConnectionState.Connected -> updated.deviceA
+            updated.deviceB is BleConnectionState.Connected -> updated.deviceB
+            updated.deviceA !is BleConnectionState.Disconnected -> updated.deviceA
+            updated.deviceB !is BleConnectionState.Disconnected -> updated.deviceB
+            else -> BleConnectionState.Disconnected
+        }
+    }
+
+    fun connect(deviceAddress: String, slot: DeviceSlot? = null) {
         stopScan()
         val device: BluetoothDevice = adapter?.getRemoteDevice(deviceAddress) ?: run {
             _connectionState.value = BleConnectionState.Error("Unknown device address")
             return
         }
-        _connectionState.value = BleConnectionState.Connecting
-        packetTracker.reset()
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        val targetSlot = slot ?: inferSlot(device.name)
+        gattBySlot[targetSlot]?.disconnect()
+        gattBySlot[targetSlot]?.close()
+        gattBySlot[targetSlot] = null
+        latestPacketBySlot.remove(targetSlot)
+        trackerBySlot[targetSlot]?.reset()
+
+        updateSlotState(targetSlot, BleConnectionState.Connecting)
+        gattBySlot[targetSlot] = device.connectGatt(
+            context,
+            false,
+            createGattCallback(targetSlot),
+            BluetoothDevice.TRANSPORT_LE
+        )
+    }
+
+    private fun inferSlot(deviceName: String?): DeviceSlot {
+        val name = deviceName?.uppercase() ?: ""
+        return when {
+            name.endsWith("-B") || name.endsWith("_B") || name.endsWith(" B") -> DeviceSlot.B
+            name.endsWith("-A") || name.endsWith("_A") || name.endsWith(" A") -> DeviceSlot.A
+            _dualConnectionState.value.deviceA !is BleConnectionState.Connected -> DeviceSlot.A
+            else -> DeviceSlot.B
+        }
+    }
+
+    fun disconnect(slot: DeviceSlot) {
+        gattBySlot[slot]?.disconnect()
+        gattBySlot[slot]?.close()
+        gattBySlot[slot] = null
+        latestPacketBySlot.remove(slot)
+        updateSlotState(slot, BleConnectionState.Disconnected)
     }
 
     fun disconnect() {
-        gatt?.disconnect()
-        gatt?.close()
-        gatt = null
-        _connectionState.value = BleConnectionState.Disconnected
+        disconnect(DeviceSlot.A)
+        disconnect(DeviceSlot.B)
     }
 
-    private val gattCallback = object : BluetoothGattCallback() {
+    private fun createGattCallback(slot: DeviceSlot): BluetoothGattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-
-                    Log.d("BLE", "Connected")
-
+                    Log.d("BLE", "[${slot.label}] Connected")
                     g.requestMtu(BleConstants.MTU_SIZE)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    _connectionState.value = BleConnectionState.Disconnected
+                    updateSlotState(slot, BleConnectionState.Disconnected)
+                    latestPacketBySlot.remove(slot)
                     g.close()
+                    if (gattBySlot[slot] == g) {
+                        gattBySlot[slot] = null
+                    }
                 }
             }
         }
@@ -360,14 +419,14 @@ class BleManager @Inject constructor(
 
             Log.d("BLE", "MTU = $mtu")
 
-            _connectionState.value = BleConnectionState.DiscoveringServices
+            updateSlotState(slot, BleConnectionState.DiscoveringServices)
             gatt.discoverServices()
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             Log.d("BLE", "Services discovered")
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                _connectionState.value = BleConnectionState.Error("Service discovery failed")
+                updateSlotState(slot, BleConnectionState.Error("Service discovery failed"))
                 return
             }
             val service = g.getService(BleConstants.IMU_SERVICE_UUID)
@@ -377,10 +436,10 @@ class BleManager @Inject constructor(
                 "Characteristic = ${characteristic?.uuid}"
             )
             if (characteristic == null) {
-                _connectionState.value = BleConnectionState.Error("IMU characteristic not found — check firmware UUIDs")
+                updateSlotState(slot, BleConnectionState.Error("IMU characteristic not found — check firmware UUIDs"))
                 return
             }
-            _connectionState.value = BleConnectionState.EnablingNotifications
+            updateSlotState(slot, BleConnectionState.EnablingNotifications)
             subscribeToNotifications(g, characteristic)
             // NOTE: we deliberately do NOT set Connected here. The descriptor write to
             // enable notifications is async — declaring "Connected" before it actually
@@ -401,9 +460,12 @@ class BleManager @Inject constructor(
                     "Notification descriptor written successfully"
                 )
 
-                _connectionState.value = BleConnectionState.Connected(
-                    name = gatt.device.name ?: "ESP32",
-                    address = gatt.device.address
+                updateSlotState(
+                    slot,
+                    BleConnectionState.Connected(
+                        name = gatt.device.name ?: "AKIRA-${slot.name}",
+                        address = gatt.device.address
+                    )
                 )
 
             } else {
@@ -413,7 +475,7 @@ class BleManager @Inject constructor(
                     "Descriptor write failed : $status"
                 )
 
-                _connectionState.value = BleConnectionState.Error("Failed to enable notifications (status $status)")
+                updateSlotState(slot, BleConnectionState.Error("Failed to enable notifications (status $status)"))
             }
         }
 
@@ -439,35 +501,57 @@ class BleManager @Inject constructor(
         }
 
         private fun handleIncomingPacket(value: ByteArray) {
-
-            Log.d(
-                "BLE",
-                "Received ${value.size} bytes"
-            )
-
-            Log.d(
-                "BLE",
-                value.joinToString(" ") {
-                    "%02X".format(it)
-                }
-            )
-
             val packet = ImuPacketParser.parse(value) ?: return
 
-            Log.d(
-                "BLE",
-                packet.toString()
+            if (packet.isDualSensor) {
+                _imuPackets.tryEmit(packet)
+            } else {
+                latestPacketBySlot[slot] = packet
+                val pktA = latestPacketBySlot[DeviceSlot.A]
+                val pktB = latestPacketBySlot[DeviceSlot.B]
+                val merged = ImuPacket(
+                    timestampMillis = packet.timestampMillis,
+                    s1Ax = pktA?.s1Ax ?: 0f,
+                    s1Ay = pktA?.s1Ay ?: 0f,
+                    s1Az = pktA?.s1Az ?: 0f,
+                    s1Gx = pktA?.s1Gx ?: 0f,
+                    s1Gy = pktA?.s1Gy ?: 0f,
+                    s1Gz = pktA?.s1Gz ?: 0f,
+                    s2Ax = pktB?.s1Ax ?: 0f,
+                    s2Ay = pktB?.s1Ay ?: 0f,
+                    s2Az = pktB?.s1Az ?: 0f,
+                    s2Gx = pktB?.s1Gx ?: 0f,
+                    s2Gy = pktB?.s1Gy ?: 0f,
+                    s2Gz = pktB?.s1Gz ?: 0f,
+                    isDualSensor = pktA != null && pktB != null
+                )
+                _imuPackets.tryEmit(merged)
+            }
+
+            val tracker = trackerBySlot[slot] ?: return
+            val slotFlow = if (slot == DeviceSlot.A) _linkStatsA else _linkStatsB
+            val updatedSlotStats = tracker.onPacket(packet).copy(rssi = slotFlow.value.rssi)
+            slotFlow.value = updatedSlotStats
+
+            val statsA = _linkStatsA.value
+            val statsB = _linkStatsB.value
+            _linkStats.value = BleLinkStats(
+                rssi = maxOf(statsA.rssi, statsB.rssi).let { if (it == 0) minOf(statsA.rssi, statsB.rssi) else it },
+                packetsReceived = statsA.packetsReceived + statsB.packetsReceived,
+                packetsDropped = statsA.packetsDropped + statsB.packetsDropped,
+                currentSampleRateHz = (statsA.currentSampleRateHz + statsB.currentSampleRateHz) /
+                    (if (statsA.currentSampleRateHz > 0f && statsB.currentSampleRateHz > 0f) 2f else 1f)
             )
-
-            _imuPackets.tryEmit(packet)
-
-            _linkStats.value =
-                packetTracker.onPacket(packet)
-                    .copy(rssi = _linkStats.value.rssi)
         }
 
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
-            _linkStats.value = _linkStats.value.copy(rssi = rssi)
+            val slotFlow = if (slot == DeviceSlot.A) _linkStatsA else _linkStatsB
+            slotFlow.value = slotFlow.value.copy(rssi = rssi)
+            val statsA = _linkStatsA.value
+            val statsB = _linkStatsB.value
+            _linkStats.value = _linkStats.value.copy(
+                rssi = if (statsA.rssi != 0) statsA.rssi else statsB.rssi
+            )
         }
     }
 
@@ -491,7 +575,8 @@ class BleManager @Inject constructor(
 
     /** Poll RSSI periodically (e.g. every 2s from a ViewModel) to keep the signal bar fresh. */
     fun refreshRssi() {
-        gatt?.readRemoteRssi()
+        gattBySlot[DeviceSlot.A]?.readRemoteRssi()
+        gattBySlot[DeviceSlot.B]?.readRemoteRssi()
     }
 }
 

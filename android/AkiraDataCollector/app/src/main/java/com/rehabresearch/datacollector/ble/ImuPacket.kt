@@ -74,6 +74,26 @@ sealed class BleConnectionState {
     data class Error(val message: String) : BleConnectionState()
 }
 
+enum class DeviceSlot(val label: String, val segmentLabel: String) {
+    A("Device A", "Proximal (S1)"),
+    B("Device B", "Distal (S2)")
+}
+
+data class DualBleConnectionState(
+    val deviceA: BleConnectionState = BleConnectionState.Disconnected,
+    val deviceB: BleConnectionState = BleConnectionState.Disconnected
+) {
+    val isAnyConnected: Boolean
+        get() = deviceA is BleConnectionState.Connected || deviceB is BleConnectionState.Connected
+
+    val isBothConnected: Boolean
+        get() = deviceA is BleConnectionState.Connected && deviceB is BleConnectionState.Connected
+
+    val connectedCount: Int
+        get() = (if (deviceA is BleConnectionState.Connected) 1 else 0) +
+            (if (deviceB is BleConnectionState.Connected) 1 else 0)
+}
+
 data class BleLinkStats(
     val batteryPercent: Int? = null,
     val rssi: Int = 0,
