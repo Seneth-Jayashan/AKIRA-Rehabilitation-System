@@ -57,7 +57,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.rehabresearch.datacollector.ble.BleConnectionState
+import com.rehabresearch.datacollector.ble.DeviceSlot
 import com.rehabresearch.datacollector.ble.DiscoveredBleDevice
+import com.rehabresearch.datacollector.ui.components.DualDeviceStatusBanner
 
 @Composable
 fun BleDeviceScreen(
@@ -65,7 +67,10 @@ fun BleDeviceScreen(
     viewModel: BleViewModel = hiltViewModel()
 ) {
     val connectionState by viewModel.connectionState.collectAsState()
+    val dualState by viewModel.dualConnectionState.collectAsState()
     val linkStats by viewModel.linkStats.collectAsState()
+    val linkStatsA by viewModel.linkStatsA.collectAsState()
+    val linkStatsB by viewModel.linkStatsB.collectAsState()
     val discoveredDevices by viewModel.discoveredDevices.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -122,14 +127,62 @@ fun BleDeviceScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
+            DualDeviceStatusBanner(
+                dualState = dualState,
+                statsA = linkStatsA,
+                statsB = linkStatsB
+            )
+            if (dualState.isAnyConnected) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (dualState.deviceA is BleConnectionState.Connected) {
+                        OutlinedButton(
+                            onClick = { viewModel.disconnect(DeviceSlot.A) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Disconnect A")
+                        }
+                    }
+                    if (dualState.deviceB is BleConnectionState.Connected) {
+                        OutlinedButton(
+                            onClick = { viewModel.disconnect(DeviceSlot.B) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Disconnect B")
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
             when (val state = connectionState) {
                 is BleConnectionState.Connected -> {
-                    ConnectedView(
-                        state = state,
-                        linkStats = linkStats,
-                        onDisconnect = { viewModel.disconnect() },
-                        onBack = onBack
-                    )
+                    if (dualState.isBothConnected) {
+                        ConnectedView(
+                            state = state,
+                            linkStats = linkStats,
+                            onDisconnect = { viewModel.disconnect() },
+                            onBack = onBack
+                        )
+                    } else {
+                        DiscoveryView(
+                            connectionState = connectionState,
+                            discoveredDevices = discoveredDevices,
+                            isLocationOn = isLocationOn,
+                            onOpenLocationSettings = {
+                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            },
+                            onStartScan = { viewModel.startScan() },
+                            onStopScan = { viewModel.stopScan() },
+                            onConnectDevice = { address -> viewModel.connect(address) },
+                            onBack = onBack
+                        )
+                    }
                 }
 
                 is BleConnectionState.Connecting,
@@ -325,39 +378,6 @@ private fun DiscoveryView(
                         device = device,
                         onConnect = { onConnectDevice(device.address) }
                     )
-                }
-            }
-        }
-
-        // 6. Direct Connect Option for known/saved ESP32 MAC (from nRF Connect)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Direct Connect by MAC",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "D4:E9:F4:68:63:9E (ESP32-REHAB)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                OutlinedButton(onClick = { onConnectDevice("D4:E9:F4:68:63:9E") }) {
-                    Text("Direct Connect")
                 }
             }
         }

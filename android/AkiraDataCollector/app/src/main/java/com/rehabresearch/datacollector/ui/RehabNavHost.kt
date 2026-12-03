@@ -1,5 +1,9 @@
 package com.rehabresearch.datacollector.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -21,7 +25,34 @@ import com.rehabresearch.datacollector.ui.settings.SettingsScreen
 
 @Composable
 fun RehabNavHost(navController: NavHostController = rememberNavController()) {
-    NavHost(navController = navController, startDestination = NavRoutes.Dashboard.route) {
+    NavHost(
+        navController = navController,
+        startDestination = NavRoutes.Dashboard.route,
+        enterTransition = {
+            slideIntoContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                animationSpec = tween(280)
+            ) + fadeIn(animationSpec = tween(280))
+        },
+        exitTransition = {
+            slideOutOfContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                animationSpec = tween(240)
+            ) + fadeOut(animationSpec = tween(240))
+        },
+        popEnterTransition = {
+            slideIntoContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                animationSpec = tween(280)
+            ) + fadeIn(animationSpec = tween(280))
+        },
+        popExitTransition = {
+            slideOutOfContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                animationSpec = tween(240)
+            ) + fadeOut(animationSpec = tween(240))
+        }
+    ) {
 
         composable(NavRoutes.Dashboard.route) {
             DashboardScreen(
