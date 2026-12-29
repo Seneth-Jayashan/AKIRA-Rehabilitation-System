@@ -61,6 +61,9 @@ class BleManager @Inject constructor(
     private val _connectionState = MutableStateFlow<BleConnectionState>(BleConnectionState.Disconnected)
     val connectionState: StateFlow<BleConnectionState> = _connectionState.asStateFlow()
 
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
     private val _discoveredDevices = MutableStateFlow<List<DiscoveredBleDevice>>(emptyList())
     val discoveredDevices: StateFlow<List<DiscoveredBleDevice>> = _discoveredDevices.asStateFlow()
 
@@ -135,7 +138,8 @@ class BleManager @Inject constructor(
                 for (device in allKnown) {
                     val name = runCatching { device.name }.getOrNull() ?: "Paired Device (${device.address.takeLast(5)})"
                     val isTarget = isTargetName(name)
-                    val isConnectedElsewhere = connected.any { it.address == device.address }
+                    val isConnectedInOurApp = gattBySlot.values.any { it?.device?.address == device.address }
+                    val isConnectedElsewhere = !isConnectedInOurApp && connected.any { it.address == device.address }
                     val existingIndex = currentList.indexOfFirst { it.address == device.address }
                     val item = DiscoveredBleDevice(
                         name = name,
@@ -164,17 +168,15 @@ class BleManager @Inject constructor(
     }
 
     private val scanTimeoutRunnable = Runnable {
-        if (_connectionState.value is BleConnectionState.Scanning) {
+        if (_isScanning.value) {
             Log.w(BleConstants.LOG_TAG, "Scan completed after ${BleConstants.SCAN_TIMEOUT_MILLIS}ms")
             stopScan()
             val foundCount = _discoveredDevices.value.size
-            if (foundCount == 0) {
+            if (foundCount == 0 && !_dualConnectionState.value.isAnyConnected) {
                 val locHint = if (!isLocationEnabled()) " Note: Location (GPS) is currently OFF. Xiaomi/MIUI requires Location ON to discover BLE devices." else ""
                 _connectionState.value = BleConnectionState.Error(
                     "No BLE devices found within range.$locHint If ESP32 is connected in nRF Connect, please tap DISCONNECT in nRF Connect."
                 )
-            } else {
-                _connectionState.value = BleConnectionState.Disconnected
             }
         }
     }
@@ -209,7 +211,10 @@ class BleManager @Inject constructor(
             return
         }
 
-        _connectionState.value = BleConnectionState.Scanning
+        _isScanning.value = true
+        if (!_dualConnectionState.value.isAnyConnected) {
+            _connectionState.value = BleConnectionState.Scanning
+        }
         Log.i(BleConstants.LOG_TAG, "Starting BLE scan (Low Latency)... Location enabled: ${isLocationEnabled()}")
 
         val settings = ScanSettings.Builder()
@@ -237,6 +242,7 @@ class BleManager @Inject constructor(
 
     fun stopScan() {
         mainHandler.removeCallbacks(scanTimeoutRunnable)
+        _isScanning.value = false
         try {
             adapter?.bluetoothLeScanner?.stopScan(scanCallback)
         } catch (e: Exception) {
@@ -259,6 +265,7 @@ class BleManager @Inject constructor(
         }
 
         override fun onScanFailed(errorCode: Int) {
+            _isScanning.value = false
             val message = when (errorCode) {
                 SCAN_FAILED_ALREADY_STARTED -> "Scan already in progress. Retrying..."
                 SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "Bluetooth stack registration error. Please toggle Bluetooth."
@@ -354,7 +361,10 @@ class BleManager @Inject constructor(
             _connectionState.value = BleConnectionState.Error("Unknown device address")
             return
         }
-        val targetSlot = slot ?: inferSlot(device.name)
+        val discoveredName = _discoveredDevices.value.firstOrNull { it.address == deviceAddress }?.name
+        val resolvedName = discoveredName ?: runCatching { device.name }.getOrNull()
+        val targetSlot = slot ?: inferSlot(deviceAddress, resolvedName)
+
         gattBySlot[targetSlot]?.disconnect()
         gattBySlot[targetSlot]?.close()
         gattBySlot[targetSlot] = null
@@ -370,12 +380,22 @@ class BleManager @Inject constructor(
         )
     }
 
-    private fun inferSlot(deviceName: String?): DeviceSlot {
+    private fun inferSlot(deviceAddress: String, deviceName: String?): DeviceSlot {
+        // If this MAC is already active in a slot, reuse that slot
+        if (gattBySlot[DeviceSlot.A]?.device?.address == deviceAddress) return DeviceSlot.A
+        if (gattBySlot[DeviceSlot.B]?.device?.address == deviceAddress) return DeviceSlot.B
+
+        val stateA = _dualConnectionState.value.deviceA
+        val stateB = _dualConnectionState.value.deviceB
+        val aFree = stateA is BleConnectionState.Disconnected || stateA is BleConnectionState.Error
+        val bFree = stateB is BleConnectionState.Disconnected || stateB is BleConnectionState.Error
+
         val name = deviceName?.uppercase() ?: ""
         return when {
-            name.endsWith("-B") || name.endsWith("_B") || name.endsWith(" B") -> DeviceSlot.B
-            name.endsWith("-A") || name.endsWith("_A") || name.endsWith(" A") -> DeviceSlot.A
-            _dualConnectionState.value.deviceA !is BleConnectionState.Connected -> DeviceSlot.A
+            (name.endsWith("-B") || name.endsWith("_B") || name.endsWith(" B")) && bFree -> DeviceSlot.B
+            (name.endsWith("-A") || name.endsWith("_A") || name.endsWith(" A")) && aFree -> DeviceSlot.A
+            aFree -> DeviceSlot.A
+            bFree -> DeviceSlot.B
             else -> DeviceSlot.B
         }
     }

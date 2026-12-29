@@ -68,6 +68,7 @@ fun BleDeviceScreen(
 ) {
     val connectionState by viewModel.connectionState.collectAsState()
     val dualState by viewModel.dualConnectionState.collectAsState()
+    val isScanning by viewModel.isScanning.collectAsState()
     val linkStats by viewModel.linkStats.collectAsState()
     val linkStatsA by viewModel.linkStatsA.collectAsState()
     val linkStatsB by viewModel.linkStatsB.collectAsState()
@@ -160,55 +161,30 @@ fun BleDeviceScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
 
-            when (val state = connectionState) {
-                is BleConnectionState.Connected -> {
-                    if (dualState.isBothConnected) {
-                        ConnectedView(
-                            state = state,
-                            linkStats = linkStats,
-                            onDisconnect = { viewModel.disconnect() },
-                            onBack = onBack
-                        )
-                    } else {
-                        DiscoveryView(
-                            connectionState = connectionState,
-                            discoveredDevices = discoveredDevices,
-                            isLocationOn = isLocationOn,
-                            onOpenLocationSettings = {
-                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                            },
-                            onStartScan = { viewModel.startScan() },
-                            onStopScan = { viewModel.stopScan() },
-                            onConnectDevice = { address -> viewModel.connect(address) },
-                            onBack = onBack
-                        )
-                    }
-                }
-
-                is BleConnectionState.Connecting,
-                is BleConnectionState.DiscoveringServices,
-                is BleConnectionState.EnablingNotifications -> {
-                    ConnectingProgressView(
-                        state = state,
-                        onCancel = { viewModel.disconnect() }
-                    )
-                }
-
-                else -> {
-                    // Scanning, DeviceFound, Disconnected, or Error state
-                    DiscoveryView(
-                        connectionState = state,
-                        discoveredDevices = discoveredDevices,
-                        isLocationOn = isLocationOn,
-                        onOpenLocationSettings = {
-                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                        },
-                        onStartScan = { viewModel.startScan() },
-                        onStopScan = { viewModel.stopScan() },
-                        onConnectDevice = { address -> viewModel.connect(address) },
-                        onBack = onBack
-                    )
-                }
+            if (dualState.isBothConnected) {
+                ConnectedView(
+                    state = connectionState as? BleConnectionState.Connected
+                        ?: (dualState.deviceA as BleConnectionState.Connected),
+                    linkStats = linkStats,
+                    onDisconnect = { viewModel.disconnect() },
+                    onBack = onBack
+                )
+            } else {
+                DiscoveryView(
+                    connectionState = connectionState,
+                    dualState = dualState,
+                    isScanning = isScanning,
+                    discoveredDevices = discoveredDevices,
+                    isLocationOn = isLocationOn,
+                    onOpenLocationSettings = {
+                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    },
+                    onStartScan = { viewModel.startScan() },
+                    onStopScan = { viewModel.stopScan() },
+                    onConnectDevice = { address, slot -> viewModel.connect(address, slot) },
+                    onDisconnectSlot = { slot -> viewModel.disconnect(slot) },
+                    onBack = onBack
+                )
             }
         }
     }
@@ -217,15 +193,17 @@ fun BleDeviceScreen(
 @Composable
 private fun DiscoveryView(
     connectionState: BleConnectionState,
+    dualState: com.rehabresearch.datacollector.ble.DualBleConnectionState,
+    isScanning: Boolean,
     discoveredDevices: List<DiscoveredBleDevice>,
     isLocationOn: Boolean,
     onOpenLocationSettings: () -> Unit,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
-    onConnectDevice: (String) -> Unit,
+    onConnectDevice: (String, DeviceSlot?) -> Unit,
+    onDisconnectSlot: (DeviceSlot) -> Unit,
     onBack: () -> Unit
 ) {
-    val isScanning = connectionState is BleConnectionState.Scanning
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -374,9 +352,17 @@ private fun DiscoveryView(
                     items = discoveredDevices,
                     key = { it.address }
                 ) { device ->
+                    val connectedSlot = when {
+                        (dualState.deviceA as? BleConnectionState.Connected)?.address == device.address -> DeviceSlot.A
+                        (dualState.deviceB as? BleConnectionState.Connected)?.address == device.address -> DeviceSlot.B
+                        else -> null
+                    }
                     DiscoveredDeviceCard(
                         device = device,
-                        onConnect = { onConnectDevice(device.address) }
+                        connectedSlot = connectedSlot,
+                        dualState = dualState,
+                        onConnectSlot = { slot -> onConnectDevice(device.address, slot) },
+                        onDisconnectSlot = { slot -> onDisconnectSlot(slot) }
                     )
                 }
             }
@@ -395,7 +381,10 @@ private fun DiscoveryView(
 @Composable
 private fun DiscoveredDeviceCard(
     device: DiscoveredBleDevice,
-    onConnect: () -> Unit
+    connectedSlot: DeviceSlot?,
+    dualState: com.rehabresearch.datacollector.ble.DualBleConnectionState,
+    onConnectSlot: (DeviceSlot) -> Unit,
+    onDisconnectSlot: (DeviceSlot) -> Unit
 ) {
     if (device.isTarget) {
         // Highlighted Card for AKIRA / ESP32 Sensor
@@ -463,8 +452,31 @@ private fun DiscoveredDeviceCard(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = onConnect) {
-                        Text("Connect")
+                    if (connectedSlot != null) {
+                        OutlinedButton(onClick = { onDisconnectSlot(connectedSlot) }) {
+                            Text("Connected ${connectedSlot.name}")
+                        }
+                    } else {
+                        val aConnected = dualState.deviceA is BleConnectionState.Connected
+                        val bConnected = dualState.deviceB is BleConnectionState.Connected
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!aConnected) {
+                                Button(onClick = { onConnectSlot(DeviceSlot.A) }) {
+                                    Text("Connect A")
+                                }
+                            }
+                            if (!bConnected) {
+                                if (aConnected) {
+                                    Button(onClick = { onConnectSlot(DeviceSlot.B) }) {
+                                        Text("Connect B")
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { onConnectSlot(DeviceSlot.B) }) {
+                                        Text("B")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -530,8 +542,25 @@ private fun DiscoveredDeviceCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = onConnect) {
-                    Text("Connect")
+                if (connectedSlot != null) {
+                    OutlinedButton(onClick = { onDisconnectSlot(connectedSlot) }) {
+                        Text("Disconnect ${connectedSlot.name}")
+                    }
+                } else {
+                    val aConnected = dualState.deviceA is BleConnectionState.Connected
+                    val bConnected = dualState.deviceB is BleConnectionState.Connected
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!aConnected) {
+                            OutlinedButton(onClick = { onConnectSlot(DeviceSlot.A) }) {
+                                Text("A")
+                            }
+                        }
+                        if (!bConnected) {
+                            OutlinedButton(onClick = { onConnectSlot(DeviceSlot.B) }) {
+                                Text("B")
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -21,6 +21,7 @@ class BleViewModel @Inject constructor(
 
     val connectionState: StateFlow<BleConnectionState> = bleManager.connectionState
     val dualConnectionState: StateFlow<DualBleConnectionState> = bleManager.dualConnectionState
+    val isScanning: StateFlow<Boolean> = bleManager.isScanning
     val linkStats: StateFlow<BleLinkStats> = bleManager.linkStats
     val linkStatsA: StateFlow<BleLinkStats> = bleManager.linkStatsA
     val linkStatsB: StateFlow<BleLinkStats> = bleManager.linkStatsB
