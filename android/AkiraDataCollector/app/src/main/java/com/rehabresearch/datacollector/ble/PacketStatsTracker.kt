@@ -25,16 +25,13 @@ class PacketStatsTracker(
         windowPackets++
 
         lastTimestamp?.let {
-
             val gap = packet.timestampMillis - it
-
-            if (gap > expectedInterval * 1.5) {
-
-                val missed =
-                    (gap / expectedInterval).toLong() - 1
-
-                if (missed > 0)
+            // Ignore negative/reconnect jumps (> 2s) and allow normal BLE connection-interval jitter
+            if (gap in (expectedInterval * 2.5).toLong()..2000L) {
+                val missed = (gap / expectedInterval).toLong() - 1
+                if (missed > 0) {
                     dropped += missed
+                }
             }
         }
 

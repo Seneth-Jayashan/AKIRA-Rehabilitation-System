@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -59,7 +60,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.rehabresearch.datacollector.ble.BleConnectionState
 import com.rehabresearch.datacollector.ble.DeviceSlot
 import com.rehabresearch.datacollector.ble.DiscoveredBleDevice
+import com.rehabresearch.datacollector.ui.components.Akira3DCard
 import com.rehabresearch.datacollector.ui.components.DualDeviceStatusBanner
+import com.rehabresearch.datacollector.ui.theme.PrimaryBlue
+import com.rehabresearch.datacollector.ui.theme.SuccessGreen
 
 @Composable
 fun BleDeviceScreen(
@@ -386,182 +390,148 @@ private fun DiscoveredDeviceCard(
     onConnectSlot: (DeviceSlot) -> Unit,
     onDisconnectSlot: (DeviceSlot) -> Unit
 ) {
-    if (device.isTarget) {
-        // Highlighted Card for AKIRA / ESP32 Sensor
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 5.dp),
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-            )
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                device.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {
-                                Text(
-                                    "⭐ AKIRA SENSOR",
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            if (device.isBonded) {
-                                Spacer(Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
-                                    Text(
-                                        "PAIRED",
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            device.address,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            "Signal: ${device.rssi} dBm",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (device.rssi > -70) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (connectedSlot != null) {
-                        OutlinedButton(onClick = { onDisconnectSlot(connectedSlot) }) {
-                            Text("Connected ${connectedSlot.name}")
-                        }
-                    } else {
-                        val aConnected = dualState.deviceA is BleConnectionState.Connected
-                        val bConnected = dualState.deviceB is BleConnectionState.Connected
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (!aConnected) {
-                                Button(onClick = { onConnectSlot(DeviceSlot.A) }) {
-                                    Text("Connect A")
-                                }
-                            }
-                            if (!bConnected) {
-                                if (aConnected) {
-                                    Button(onClick = { onConnectSlot(DeviceSlot.B) }) {
-                                        Text("Connect B")
-                                    }
-                                } else {
-                                    OutlinedButton(onClick = { onConnectSlot(DeviceSlot.B) }) {
-                                        Text("B")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    val isNameB = device.name.uppercase().let { it.endsWith("-B") || it.endsWith("_B") || it.endsWith(" B") }
+    val accent = when {
+        connectedSlot != null -> SuccessGreen
+        device.isTarget -> PrimaryBlue
+        else -> MaterialTheme.colorScheme.outline
+    }
 
-                if (device.isConnectedElsewhere) {
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Text(
-                            "⚠️ Connected to another app (nRF Connect). Please tap DISCONNECT in nRF Connect so this app can stream.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(8.dp)
-                        )
+    Akira3DCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        cornerRadius = 18.dp,
+        elevation = if (device.isTarget || connectedSlot != null) 8.dp else 4.dp,
+        accentColor = accent
+    ) {
+        // Row 1: Device Name + Badges (never squished)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = device.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (device.isTarget) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = PrimaryBlue.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "AKIRA",
+                        color = PrimaryBlue,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            if (device.isBonded) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = "PAIRED",
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Row 2: MAC + Signal on left, Connect/Disconnect buttons on right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = device.address,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    text = "Signal: ${device.rssi} dBm",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = if (device.rssi > -75) SuccessGreen else MaterialTheme.colorScheme.error,
+                    maxLines = 1
+                )
+            }
+
+            if (connectedSlot != null) {
+                OutlinedButton(
+                    onClick = { onDisconnectSlot(connectedSlot) },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Connected ${connectedSlot.name}", maxLines = 1)
+                }
+            } else {
+                val aConnected = dualState.deviceA is BleConnectionState.Connected
+                val bConnected = dualState.deviceB is BleConnectionState.Connected
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!aConnected && !bConnected) {
+                        if (isNameB) {
+                            OutlinedButton(
+                                onClick = { onConnectSlot(DeviceSlot.A) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("A", maxLines = 1) }
+                            Button(
+                                onClick = { onConnectSlot(DeviceSlot.B) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Connect B", maxLines = 1) }
+                        } else {
+                            Button(
+                                onClick = { onConnectSlot(DeviceSlot.A) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Connect A", maxLines = 1) }
+                            OutlinedButton(
+                                onClick = { onConnectSlot(DeviceSlot.B) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("B", maxLines = 1) }
+                        }
+                    } else if (!aConnected) {
+                        Button(
+                            onClick = { onConnectSlot(DeviceSlot.A) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Connect A", maxLines = 1) }
+                    } else if (!bConnected) {
+                        Button(
+                            onClick = { onConnectSlot(DeviceSlot.B) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Connect B", maxLines = 1) }
                     }
                 }
             }
         }
-    } else {
-        // Standard Card for any other discovered BLE peripheral
-        OutlinedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+
+        if (device.isConnectedElsewhere) {
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.errorContainer
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            device.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (device.isBonded) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    "PAIRED",
-                                    fontSize = 10.sp,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        device.address,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "Signal: ${device.rssi} dBm",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                if (connectedSlot != null) {
-                    OutlinedButton(onClick = { onDisconnectSlot(connectedSlot) }) {
-                        Text("Disconnect ${connectedSlot.name}")
-                    }
-                } else {
-                    val aConnected = dualState.deviceA is BleConnectionState.Connected
-                    val bConnected = dualState.deviceB is BleConnectionState.Connected
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!aConnected) {
-                            OutlinedButton(onClick = { onConnectSlot(DeviceSlot.A) }) {
-                                Text("A")
-                            }
-                        }
-                        if (!bConnected) {
-                            OutlinedButton(onClick = { onConnectSlot(DeviceSlot.B) }) {
-                                Text("B")
-                            }
-                        }
-                    }
-                }
+                Text(
+                    "⚠️ Connected to another app (nRF Connect). Disconnect there first so AKIRA can stream.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(8.dp)
+                )
             }
         }
     }
