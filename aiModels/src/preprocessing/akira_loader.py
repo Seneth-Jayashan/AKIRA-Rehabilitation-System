@@ -5,25 +5,22 @@ import numpy as np
 from typing import List, Dict, Optional, Tuple
 from src.preprocessing.base_loader import BaseDatasetLoader, DataType
 
+
 class AkiraDatasetLoader(BaseDatasetLoader):
     """
     Loader and validation pipeline for the AKIRA 4-Member Rehabilitation Data Collection platform.
-    Processes synchronized dual-IMU (12-channel) recordings exported from the
-    AkiraDataCollector mobile app:
-    - Member 1 (My Component - Ankle): Sensor 1 = Tibia,     Sensor 2 = Foot
-    - Member 2 (Knee Component):       Sensor 1 = Thigh,     Sensor 2 = Shank
-    - Member 3 (Wrist Component):      Sensor 1 = Wrist,     Sensor 2 = Hand
-    - Member 4 (Elbow Component):      Sensor 1 = Upper Arm, Sensor 2 = Forearm
+    Supports CSVs exported from both:
+    - Android AkiraDataCollector (columns: timestamp_ms, participant_id, session_id, trial_id, component, exercise, s1_*, s2_*)
+    - Web Dashboard BLE Export (columns: timestamp, ground_truth, s1_*, s2_*, filename: <participant>_<component>_<activity>_<ts>.csv)
     """
 
     COMPONENT_SENSOR_MAP = {
         "ANKLE": ("tibia", "foot"),
-        "KNEE":  ("thigh", "shank"),
+        "KNEE": ("thigh", "shank"),
         "WRIST": ("wrist", "hand"),
-        "ELBOW": ("upper_arm", "forearm")
+        "ELBOW": ("upper_arm", "forearm"),
     }
 
-    # 12 Motion channels captured by AKIRA hardware
     S1_CHANNELS = ["s1_ax", "s1_ay", "s1_az", "s1_gx", "s1_gy", "s1_gz"]
     S2_CHANNELS = ["s2_ax", "s2_ay", "s2_az", "s2_gx", "s2_gy", "s2_gz"]
     ALL_12_CHANNELS = S1_CHANNELS + S2_CHANNELS
@@ -32,15 +29,8 @@ class AkiraDatasetLoader(BaseDatasetLoader):
         self,
         raw_data_path: str = "datasets/raw/AKIRA",
         target_component: Optional[str] = "ANKLE",
-        reshape_to_sensor_rows: bool = True
+        reshape_to_sensor_rows: bool = True,
     ):
-        """
-        Args:
-            raw_data_path: Path to an individual CSV file or directory containing exported AKIRA CSVs.
-            target_component: "ANKLE" (Member 1 - default), "KNEE", "WRIST", "ELBOW", or None for all.
-            reshape_to_sensor_rows: If True, splits into standard BaseDatasetLoader format with
-                                   sensor_id=(proximal, distal) for pipeline compatibility.
-        """
         super().__init__(raw_data_path)
         self.target_component = target_component.upper() if target_component else None
         self.reshape_to_sensor_rows = reshape_to_sensor_rows
@@ -62,7 +52,7 @@ class AkiraDatasetLoader(BaseDatasetLoader):
             return pd.DataFrame(columns=self.get_expected_columns())
 
         frames = []
-        for file_path in csv_files:
+        for file_path in sorted(csv_files):
             try:
                 df_raw = pd.read_csv(file_path)
                 df_parsed = self._parse_single_file(df_raw, file_path)
@@ -79,76 +69,107 @@ class AkiraDatasetLoader(BaseDatasetLoader):
             self.validate_schema(full_df)
         return full_df
 
+    @staticmethod
+    def _parse_metadata_from_filename(file_path: str) -> Tuple[str, str, str]:
+        """Fallback parser for Web-exported `<participant>_<component>_<activity>_<ts>.csv`."""
+        stem = os.path.splitext(os.path.basename(file_path))[0]
+        parts = stem.split("_")
+        if len(parts) >= 4:
+            return parts[0], parts[1].upper(), "_".join(parts[2:-1])
+        return "P001", "ANKLE", "UNKNOWN"
+
     def _parse_single_file(self, df_raw: pd.DataFrame, file_path: str) -> Optional[pd.DataFrame]:
+        if df_raw.empty:
+            return None
         df_raw.columns = [c.strip().lower() for c in df_raw.columns]
 
-        # Timestamp column check
         ts_col = "timestamp_ms" if "timestamp_ms" in df_raw.columns else "timestamp"
         if ts_col not in df_raw.columns:
             return None
 
-        component = str(df_raw["component"].iloc[0]).upper() if "component" in df_raw.columns else "ANKLE"
+        fn_subj, fn_comp, fn_act = self._parse_metadata_from_filename(file_path)
 
-        # Filter by target component if specified
-        if self.target_component and component != self.target_component:
-            return None
+        df_work = df_raw.copy()
+        if "component" in df_work.columns:
+            comp_series = df_work["component"].fillna(fn_comp).astype(str).str.strip().str.upper()
+        else:
+            comp_series = pd.Series([fn_comp] * len(df_work), index=df_work.index)
 
-        subject_id = df_raw["participant_id"].iloc[0] if "participant_id" in df_raw.columns else "P001"
-        session_id = str(df_raw["session_id"].iloc[0]) if "session_id" in df_raw.columns else os.path.basename(file_path).split('.')[0]
-        trial_id = str(df_raw["trial_id"].iloc[0]) if "trial_id" in df_raw.columns else "Trial_1"
-        activity = str(df_raw["exercise"].iloc[0]) if "exercise" in df_raw.columns else "UNKNOWN"
+        if self.target_component:
+            mask = comp_series == self.target_component
+            df_work = df_work.loc[mask].copy()
+            comp_series = comp_series.loc[mask]
+            if df_work.empty:
+                return None
 
-        ts_seconds = pd.to_numeric(df_raw[ts_col], errors='coerce') / 1000.0
+        default_session = os.path.splitext(os.path.basename(file_path))[0]
+        subject_series = (
+            df_work["participant_id"].fillna(fn_subj).astype(str).str.strip()
+            if "participant_id" in df_work.columns
+            else pd.Series([fn_subj] * len(df_work), index=df_work.index)
+        )
+        session_series = (
+            df_work["session_id"].fillna(default_session).astype(str).str.strip()
+            if "session_id" in df_work.columns
+            else pd.Series([default_session] * len(df_work), index=df_work.index)
+        )
+        trial_series = (
+            df_work["trial_id"].fillna(session_series).astype(str).str.strip()
+            if "trial_id" in df_work.columns
+            else session_series
+        )
+
+        if "exercise" in df_work.columns:
+            activity_series = df_work["exercise"].fillna(fn_act).astype(str).str.strip()
+        elif "ground_truth" in df_work.columns:
+            activity_series = df_work["ground_truth"].fillna(fn_act).astype(str).str.strip()
+        else:
+            activity_series = pd.Series([fn_act] * len(df_work), index=df_work.index)
+
+        ts_numeric = pd.to_numeric(df_work[ts_col], errors="coerce")
+        ts_seconds = ts_numeric / 1000.0
 
         if not self.reshape_to_sensor_rows:
-            df_wide = df_raw.copy()
-            df_wide["dataset_name"] = "AKIRA"
-            df_wide["subject_id"] = subject_id
-            df_wide["session_id"] = session_id
-            df_wide["trial_id"] = trial_id
-            df_wide["timestamp"] = ts_seconds
-            df_wide["activity"] = activity
-            df_wide["component"] = component
-            return df_wide
+            df_work["dataset_name"] = "AKIRA"
+            df_work["subject_id"] = subject_series
+            df_work["session_id"] = session_series
+            df_work["trial_id"] = trial_series
+            df_work["timestamp"] = ts_seconds
+            df_work["activity"] = activity_series
+            df_work["component"] = comp_series
+            return df_work.reset_index(drop=True)
 
-        # Resolve sensor IDs based on component
-        s1_name, s2_name = self.COMPONENT_SENSOR_MAP.get(component, ("sensor_1", "sensor_2"))
+        chunks = []
+        for comp_val, df_comp in df_work.groupby(comp_series, sort=False):
+            s1_name, s2_name = self.COMPONENT_SENSOR_MAP.get(str(comp_val), ("sensor_1", "sensor_2"))
+            idx = df_comp.index
 
-        # Sensor 1 (Proximal: Tibia / Thigh / Wrist / Upper Arm)
-        s1_df = pd.DataFrame()
-        s1_df["dataset_name"] = ["AKIRA"] * len(df_raw)
-        s1_df["subject_id"] = [subject_id] * len(df_raw)
-        s1_df["session_id"] = [session_id] * len(df_raw)
-        s1_df["trial_id"] = [trial_id] * len(df_raw)
-        s1_df["timestamp"] = ts_seconds
-        s1_df["sensor_id"] = [s1_name] * len(df_raw)
-        s1_df["activity"] = [activity] * len(df_raw)
+            def _extract_sensor(sensor_name: str, prefixes: List[str]) -> pd.DataFrame:
+                out = pd.DataFrame(
+                    {
+                        "dataset_name": ["AKIRA"] * len(df_comp),
+                        "subject_id": subject_series.loc[idx].values,
+                        "session_id": session_series.loc[idx].values,
+                        "trial_id": trial_series.loc[idx].values,
+                        "timestamp": ts_seconds.loc[idx].values,
+                        "sensor_id": [sensor_name] * len(df_comp),
+                        "activity": activity_series.loc[idx].values,
+                    }
+                )
+                for axis in ["ax", "ay", "az", "gx", "gy", "gz"]:
+                    val_series = None
+                    for p in prefixes:
+                        col = f"{p}{axis}"
+                        if col in df_comp.columns:
+                            val_series = pd.to_numeric(df_comp[col], errors="coerce").values
+                            break
+                    out[axis] = val_series if val_series is not None else 0.0
+                return out
 
-        s1_df["ax"] = pd.to_numeric(df_raw.get("s1_ax", df_raw.get("tibia_ax", df_raw.get("ax", 0.0))), errors='coerce')
-        s1_df["ay"] = pd.to_numeric(df_raw.get("s1_ay", df_raw.get("tibia_ay", df_raw.get("ay", 0.0))), errors='coerce')
-        s1_df["az"] = pd.to_numeric(df_raw.get("s1_az", df_raw.get("tibia_az", df_raw.get("az", 0.0))), errors='coerce')
-        s1_df["gx"] = pd.to_numeric(df_raw.get("s1_gx", df_raw.get("tibia_gx", df_raw.get("gx", 0.0))), errors='coerce')
-        s1_df["gy"] = pd.to_numeric(df_raw.get("s1_gy", df_raw.get("tibia_gy", df_raw.get("gy", 0.0))), errors='coerce')
-        s1_df["gz"] = pd.to_numeric(df_raw.get("s1_gz", df_raw.get("tibia_gz", df_raw.get("gz", 0.0))), errors='coerce')
+            chunks.append(_extract_sensor(s1_name, ["s1_", "tibia_", ""]))
+            chunks.append(_extract_sensor(s2_name, ["s2_", "foot_"]))
 
-        # Sensor 2 (Distal: Foot / Shank / Hand / Forearm)
-        s2_df = pd.DataFrame()
-        s2_df["dataset_name"] = ["AKIRA"] * len(df_raw)
-        s2_df["subject_id"] = [subject_id] * len(df_raw)
-        s2_df["session_id"] = [session_id] * len(df_raw)
-        s2_df["trial_id"] = [trial_id] * len(df_raw)
-        s2_df["timestamp"] = ts_seconds
-        s2_df["sensor_id"] = [s2_name] * len(df_raw)
-        s2_df["activity"] = [activity] * len(df_raw)
-
-        s2_df["ax"] = pd.to_numeric(df_raw.get("s2_ax", df_raw.get("foot_ax", 0.0)), errors='coerce')
-        s2_df["ay"] = pd.to_numeric(df_raw.get("s2_ay", df_raw.get("foot_ay", 0.0)), errors='coerce')
-        s2_df["az"] = pd.to_numeric(df_raw.get("s2_az", df_raw.get("foot_az", 0.0)), errors='coerce')
-        s2_df["gx"] = pd.to_numeric(df_raw.get("s2_gx", df_raw.get("foot_gx", 0.0)), errors='coerce')
-        s2_df["gy"] = pd.to_numeric(df_raw.get("s2_gy", df_raw.get("foot_gy", 0.0)), errors='coerce')
-        s2_df["gz"] = pd.to_numeric(df_raw.get("s2_gz", df_raw.get("foot_gz", 0.0)), errors='coerce')
-
-        return pd.concat([s1_df, s2_df], ignore_index=True)
+        return pd.concat(chunks, ignore_index=True) if chunks else None
 
     @staticmethod
     def validate_recording_quality(file_path: str) -> Dict:
@@ -166,12 +187,12 @@ class AkiraDatasetLoader(BaseDatasetLoader):
             "sampling_frequency_hz": 0.0,
             "packet_drop_estimate": 0,
             "max_timestamp_gap_ms": 0.0,
-            "status": "PASS"
+            "status": "PASS",
         }
 
         ts_col = "timestamp_ms" if "timestamp_ms" in df.columns else "timestamp"
         if ts_col in df.columns and len(df) > 1:
-            ts = pd.to_numeric(df[ts_col], errors='coerce').dropna()
+            ts = pd.to_numeric(df[ts_col], errors="coerce").dropna()
             diffs = ts.diff().dropna()
             median_interval = diffs.median()
             if median_interval > 0:
@@ -184,7 +205,7 @@ class AkiraDatasetLoader(BaseDatasetLoader):
 
         accel_cols = [c for c in ["s1_ax", "s1_ay", "s1_az", "s2_ax", "s2_ay", "s2_az", "tibia_ax", "foot_ax"] if c in df.columns]
         for ac in accel_cols:
-            s_num = pd.to_numeric(df[ac], errors='coerce')
+            s_num = pd.to_numeric(df[ac], errors="coerce")
             if (s_num.abs() >= 1.99).any():
                 report["status"] = "WARNING_CLIPPING"
 
@@ -197,7 +218,7 @@ class AkiraDatasetLoader(BaseDatasetLoader):
     def create_subject_independent_splits(
         df: pd.DataFrame,
         test_subjects: Optional[List[str]] = None,
-        val_subjects: Optional[List[str]] = None
+        val_subjects: Optional[List[str]] = None,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         all_subjects = df["subject_id"].unique().tolist()
         if len(all_subjects) < 2:
@@ -208,7 +229,6 @@ class AkiraDatasetLoader(BaseDatasetLoader):
             test_subjects = [all_subjects[-1]]
 
         remaining = [s for s in all_subjects if s not in test_subjects]
-
         if val_subjects is None:
             if len(remaining) > 1:
                 val_subjects = [remaining[-1]]
@@ -220,7 +240,6 @@ class AkiraDatasetLoader(BaseDatasetLoader):
             train_subjects = [s for s in remaining if s not in val_subjects]
 
         train_df = df[df["subject_id"].isin(train_subjects)].reset_index(drop=True)
-        val_df   = df[df["subject_id"].isin(val_subjects)].reset_index(drop=True)
-        test_df  = df[df["subject_id"].isin(test_subjects)].reset_index(drop=True)
-
+        val_df = df[df["subject_id"].isin(val_subjects)].reset_index(drop=True)
+        test_df = df[df["subject_id"].isin(test_subjects)].reset_index(drop=True)
         return train_df, val_df, test_df

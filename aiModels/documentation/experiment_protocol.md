@@ -10,7 +10,9 @@ To train a generalized model, disparate labels from multiple public datasets (e.
 | Raw Dataset Label | Dataset Source | Standardized Label | Role |
 | :--- | :--- | :--- | :--- |
 | `Walking` | SDALLE | **Walking** | Target |
-| `GAT`, `GAT0`, `GAT1` | PHYTMO | **Walking** | Target |
+| `GAT`, `GAT0` | PHYTMO | **Walking** | Target |
+| `GAT1` | PHYTMO | **Abnormal Gait** | Target (Impaired Gait) |
+| `GIS` | PHYTMO | **Figure-8 Gait** *(excluded from 6-class benchmark)* | Diagnostic / Excluded |
 | `GHT` | PHYTMO | **Heel-Toe Gait** | Target / Proxy |
 | `SQT`, `SQT0`, `SQT1` | PHYTMO | **Squat** | Negative |
 | `KFE`, `KFEL0`, `KFER1`... | PHYTMO | **Knee Flexion** | Negative |
@@ -43,7 +45,7 @@ To prevent data leakage caused by overlapping sliding windows, the dataset is st
 We evaluate the models across two primary research tracks to answer the question: *Do engineered features or learned temporal representations perform better for exercise recognition?*
 
 ### Track A: Feature-Based Classical ML
-Input: Extracted time-domain and frequency-domain features (Mean, STD, ZCR, Dominant Frequency, Spectral Energy, etc.)
+Input: Extracted time-domain, Welch frequency-domain, and magnitude features (88 features total: `Mean`, `STD`, `Var`, `Min`, `Max`, `Range`, `RMS`, `ZCR`, `Dom_Freq`, `Spec_Energy`, `Freq_Entropy` across `ax..gz`, `a_mag`, and `g_mag`).
 *   **Model 1**: Random Forest (Baseline)
 *   **Model 2**: Support Vector Machine (SVM)
 *   **Model 3**: XGBoost

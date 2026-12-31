@@ -1850,7 +1850,7 @@ body::before {
 /* Multi-Model Grid */
 .multi-model-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 18px;
 }
 
@@ -1883,6 +1883,7 @@ body::before {
   letter-spacing: 0.5px;
 }
 
+.dl-badge { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.35); }
 .xgb-badge { background: rgba(56, 189, 248, 0.15); color: var(--cyan-primary); }
 .rf-badge { background: rgba(16, 185, 129, 0.15); color: var(--emerald-primary); }
 .tl-badge { background: rgba(168, 85, 247, 0.15); color: var(--purple-primary); }

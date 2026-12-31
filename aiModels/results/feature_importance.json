@@ -1,0 +1,146 @@
+{
+  "xgboost": [
+    {
+      "feature": "gz_std",
+      "importance": 0.0489,
+      "axis": "GZ",
+      "type": "Std",
+      "description": "GZ Std kinematic signature"
+    },
+    {
+      "feature": "gz_var",
+      "importance": 0.0457,
+      "axis": "GZ",
+      "type": "Var",
+      "description": "GZ Var kinematic signature"
+    },
+    {
+      "feature": "a_mag_var",
+      "importance": 0.0422,
+      "axis": "A",
+      "type": "Mag Var",
+      "description": "A Mag Var kinematic signature"
+    },
+    {
+      "feature": "a_mag_std",
+      "importance": 0.04,
+      "axis": "A",
+      "type": "Mag Std",
+      "description": "A Mag Std kinematic signature"
+    },
+    {
+      "feature": "gy_var",
+      "importance": 0.0349,
+      "axis": "GY",
+      "type": "Var",
+      "description": "GY Var kinematic signature"
+    },
+    {
+      "feature": "gz_rms",
+      "importance": 0.0342,
+      "axis": "GZ",
+      "type": "Rms",
+      "description": "GZ Rms kinematic signature"
+    },
+    {
+      "feature": "az_min",
+      "importance": 0.0329,
+      "axis": "AZ",
+      "type": "Min",
+      "description": "AZ Min kinematic signature"
+    },
+    {
+      "feature": "ax_dom_freq",
+      "importance": 0.0267,
+      "axis": "AX",
+      "type": "Dom Freq",
+      "description": "AX Dom Freq kinematic signature"
+    },
+    {
+      "feature": "az_mean",
+      "importance": 0.0254,
+      "axis": "AZ",
+      "type": "Mean",
+      "description": "AZ Mean kinematic signature"
+    },
+    {
+      "feature": "gx_rms",
+      "importance": 0.0249,
+      "axis": "GX",
+      "type": "Rms",
+      "description": "GX Rms kinematic signature"
+    }
+  ],
+  "random_forest": [
+    {
+      "feature": "az_mean",
+      "importance": 0.0358,
+      "axis": "AZ",
+      "type": "Mean",
+      "description": "AZ Mean kinematic signature"
+    },
+    {
+      "feature": "az_min",
+      "importance": 0.035,
+      "axis": "AZ",
+      "type": "Min",
+      "description": "AZ Min kinematic signature"
+    },
+    {
+      "feature": "ax_max",
+      "importance": 0.0329,
+      "axis": "AX",
+      "type": "Max",
+      "description": "AX Max kinematic signature"
+    },
+    {
+      "feature": "ax_rms",
+      "importance": 0.0318,
+      "axis": "AX",
+      "type": "Rms",
+      "description": "AX Rms kinematic signature"
+    },
+    {
+      "feature": "gz_std",
+      "importance": 0.0282,
+      "axis": "GZ",
+      "type": "Std",
+      "description": "GZ Std kinematic signature"
+    },
+    {
+      "feature": "az_rms",
+      "importance": 0.028,
+      "axis": "AZ",
+      "type": "Rms",
+      "description": "AZ Rms kinematic signature"
+    },
+    {
+      "feature": "ax_mean",
+      "importance": 0.0249,
+      "axis": "AX",
+      "type": "Mean",
+      "description": "AX Mean kinematic signature"
+    },
+    {
+      "feature": "a_mag_freq_entropy",
+      "importance": 0.0229,
+      "axis": "A",
+      "type": "Mag Freq Entropy",
+      "description": "A Mag Freq Entropy kinematic signature"
+    },
+    {
+      "feature": "gz_var",
+      "importance": 0.0229,
+      "axis": "GZ",
+      "type": "Var",
+      "description": "GZ Var kinematic signature"
+    },
+    {
+      "feature": "gz_rms",
+      "importance": 0.0218,
+      "axis": "GZ",
+      "type": "Rms",
+      "description": "GZ Rms kinematic signature"
+    }
+  ]
+}

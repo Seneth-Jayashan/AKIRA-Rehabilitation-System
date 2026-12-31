@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AKIRA Rehabilitation System — AI Model Dashboard & Interactive Evaluation</title>
   <meta name="description" content="Interactive AI model evaluation, live inference playground, clinical stability quantification, and architectural roadmap for the AKIRA Ankle Rehabilitation System.">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=2">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
 </head>
 <body>
@@ -71,7 +71,7 @@
           </div>
           <div class="hero-pill">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-            66 Kinematic Features
+            <span id="hero-pill-features">88 Kinematic Features</span>
           </div>
           <div class="hero-pill">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
@@ -87,23 +87,23 @@
       <div class="hero-stats">
         <div class="stat-box">
           <div class="stat-label">Best Macro-F1</div>
-          <div class="stat-value cyan">20.89%</div>
-          <div class="stat-sub">XGBoost (Class-Weighted)</div>
+          <div class="stat-value cyan" id="hero-stat-f1">--%</div>
+          <div class="stat-sub" id="hero-stat-f1-sub">CNN + LSTM Hybrid</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Top Raw Accuracy</div>
-          <div class="stat-value emerald">64.59%</div>
-          <div class="stat-sub">Random Forest Baseline</div>
+          <div class="stat-value emerald" id="hero-stat-acc">--%</div>
+          <div class="stat-sub" id="hero-stat-acc-sub">Track B Champion</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Edge Inference</div>
-          <div class="stat-value indigo">0.03 ms</div>
+          <div class="stat-value indigo" id="hero-stat-lat">-- ms</div>
           <div class="stat-sub">Zero Latency per Window</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Stability Regression</div>
-          <div class="stat-value amber">R² 1.00</div>
-          <div class="stat-sub">Force Plate CoP Correlation</div>
+          <div class="stat-value amber" id="hero-stat-stab">R² --</div>
+          <div class="stat-sub" id="hero-stat-stab-sub">MM-Motion Real Scores</div>
         </div>
       </div>
     </section>
@@ -142,6 +142,26 @@
           </tbody>
         </table>
       </div>
+
+      <!-- Models Mapped by Clinical Task -->
+      <div class="data-table-card" style="margin-top: 24px;">
+        <h4 style="font-family: var(--font-display); font-size: 1.15rem; margin-bottom: 16px;">
+          🎯 AI Models &amp; Engines by Clinical Task
+        </h4>
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th>Clinical Task</th>
+              <th>Primary Model / Engine</th>
+              <th>Supporting Models</th>
+              <th>Inputs &rarr; Outputs</th>
+            </tr>
+          </thead>
+          <tbody id="task-models-body">
+            <!-- Populated via JavaScript -->
+          </tbody>
+        </table>
+      </div>
     </main>
 
     <!-- ====================================================================
@@ -159,7 +179,7 @@
         <div class="chart-card">
           <h4>
             <span>Accuracy (%) vs Macro-F1 (%)</span>
-            <span style="font-size:0.75rem; color:var(--text-dim); font-weight:400;">All 6 Evaluated Architectures</span>
+            <span style="font-size:0.75rem; color:var(--text-dim); font-weight:400;">All 9 Evaluated Models</span>
           </h4>
           <div class="chart-container">
             <canvas id="chart-accuracy-comparison"></canvas>
@@ -172,24 +192,24 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
             Deployment Champion
           </div>
-          <h3>Optimized XGBoost</h3>
-          <p style="color:var(--text-muted); font-size:0.85rem;">
-            Selected for AKIRA Edge Deployment. Balanced sample weighting prevents majority-class overfitting, maximizing clinical detection of minority articulation classes.
+          <h3 id="champion-title">CNN + LSTM Hybrid</h3>
+          <p id="champion-desc" style="color:var(--text-muted); font-size:0.85rem;">
+            Highest-accuracy Track B Champion trained end-to-end on standardized 6&times;200 100 Hz sequences with class-balanced CrossEntropyLoss across all 30 PHYTMO subjects (with Optimized XGBoost as fast 0.014 ms Tree alternative).
           </p>
 
           <div class="winner-metric-row">
             <div class="winner-metric">
-              <div class="val">20.89%</div>
-              <div class="lbl">Macro-F1 (Tuned)</div>
+              <div class="val" id="champion-f1">--%</div>
+              <div class="lbl">Macro-F1 (Unseen Test)</div>
             </div>
             <div class="winner-metric">
-              <div class="val">0.033s</div>
+              <div class="val" id="champion-lat">-- s</div>
               <div class="lbl">Total Test Latency</div>
             </div>
           </div>
 
           <div style="font-size:0.8rem; color:var(--text-dim);">
-            <strong>Mobile Footprint:</strong> 564 KB (rehab_xgb.onnx) for instantaneous offline execution on Android.
+            <strong>Mobile Footprint:</strong> <span id="champion-footprint">rehab_cnn_lstm.onnx (~1.24 MB) for direct raw-IMU ONNX inference (or rehab_xgb.onnx ~7.3 MB).</span>
           </div>
         </div>
       </div>
@@ -240,14 +260,14 @@
             <img id="cm-image" src="/results/confusion_matrix_xgboost.png" alt="Confusion Matrix Heatmap">
           </div>
           <div class="cm-details">
-            <h4 id="cm-title">XGBoost (Optimized & Balanced)</h4>
+            <h4 id="cm-title">XGBoost (Optimized &amp; Balanced)</h4>
             <p id="cm-description">
-              The optimized XGBoost model utilizes gradient-boosted decision trees with balanced class weights. It demonstrates superior recognition across minority classes (Squats, Knee Flexion) while maintaining a balanced Macro-F1 of 20.89%.
+              Gradient-boosted decision trees tuned via <code>StratifiedGroupKFold</code> with balanced sample weights across all 30 PHYTMO subjects, achieving 81.38% accuracy and 80.30% Macro-F1 across 6 unseen test subjects.
             </p>
             <div style="background:rgba(255,255,255,0.02); border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:16px;">
               <h5 style="color:var(--cyan-primary); font-size:0.85rem; margin-bottom:6px;">Key Error Analysis:</h5>
               <p style="font-size:0.8rem; color:var(--text-muted); margin:0;">
-                Walking constitutes the vast majority of continuous gait records. Deep sequence models (Track B) suffered mode collapse toward Walking, while Track A trees maintained discrimination between Heel-Toe articulations and Squats.
+                Track A (<code>XGBoost Optimized</code>: 80.30% Macro-F1) and Track B (<code>CNN + LSTM Hybrid</code>: 82.45% Macro-F1) cleanly separate stationary/postural exercises (Squat, Hip Abduction, Knee Flexion) from dynamic gait. Remaining confusions occur primarily between normal Walking and impaired Abnormal Gait (<code>GAT1</code>) / Heel-Toe Gait.
               </p>
             </div>
           </div>
@@ -275,7 +295,7 @@
             <!-- Populated via JavaScript -->
           </div>
           <p style="font-size:0.78rem; color:var(--text-dim); margin-top:14px; line-height:1.5;">
-            Non-linear Decision Trees achieved near-perfect correlation (R² = 1.0000) translating wearable IMU tremor metrics to clinical Center of Pressure (CoP) sway boundaries.
+            Trained on genuine paired MM-Motion Noitom IMUs and clinician Expert Annotation scores (0–100) across 20 subjects using 72 gravity-invariant features (Random Forest Test RMSE 5.72, Spearman ρ = 0.3774, zero target leakage).
           </p>
         </div>
       </div>
@@ -297,18 +317,22 @@
           <div class="ble-device-status-wrap">
             <div class="ble-status-dot" id="ble-connection-dot"></div>
             <div>
-              <div class="ble-status-title" id="ble-status-text">Disconnected (Ready to Pair)</div>
-              <div class="ble-status-sub" id="ble-status-details">Target Device: ESP32-REHAB | Nordic UART Service @ 100Hz</div>
+              <div class="ble-status-title" id="ble-status-text">Disconnected (Pair Device A Tibia &amp; Device B Foot)</div>
+              <div class="ble-status-sub" id="ble-status-details">Target Devices: ESP32-REHAB-A &amp; ESP32-REHAB-B (28B) or Legacy ESP32-REHAB (52B) @ 100Hz</div>
             </div>
           </div>
 
           <div class="ble-actions-group">
-            <button id="btn-ble-connect" class="btn-ble-primary">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"></path></svg>
-              <span>Connect ESP32-REHAB (BLE)</span>
+            <button id="btn-ble-connect-a" class="btn-ble-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"></path></svg>
+              <span>Connect Device A (Tibia)</span>
+            </button>
+            <button id="btn-ble-connect-b" class="btn-ble-primary" style="background: linear-gradient(135deg, #6366f1, #4338ca);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"></path></svg>
+              <span>Connect Device B (Foot)</span>
             </button>
             <button id="btn-ble-disconnect" class="btn-ble-secondary" style="display:none;">
-              Disconnect
+              Disconnect All
             </button>
             <button id="btn-ble-simulate" class="btn-ble-sim">
               <span id="sim-btn-icon">🎮</span> <span id="sim-btn-text">Simulate Real BLE Stream</span>
@@ -389,8 +413,11 @@
         <!-- Ankle Joint Range of Motion (ROM) & Kinematics -->
         <div class="chart-card rom-card">
           <h4>
-            <span>📐 Dynamic Ankle Kinematics & Range of Motion (ROM)</span>
-            <span style="font-size:0.75rem; color:var(--text-dim); font-weight:400;">Dual-IMU Relative Angle</span>
+            <span>📐 Dynamic Ankle Kinematics &amp; Range of Motion (ROM)</span>
+            <span style="display:flex; gap:8px; align-items:center;">
+              <button id="btn-rom-calibrate" class="sim-act-btn" style="padding:3px 8px; font-size:0.72rem;">Zero ROM (0°)</button>
+              <button id="btn-reset-live-stats" class="sim-act-btn" style="padding:3px 8px; font-size:0.72rem;">Reset Stats</button>
+            </span>
           </h4>
 
           <div class="rom-display-center">
@@ -479,10 +506,29 @@
 
         <!-- Simultaneous Multi-Model Comparison Cards -->
         <div class="multi-model-grid">
-          
+
+          <!-- Model Card 0: CNN + LSTM Hybrid (Overall Champion) -->
+          <div class="model-eval-card" id="card-model-cnn-lstm">
+            <div class="model-eval-badge dl-badge">Champion (DL)</div>
+            <div class="model-eval-name">CNN + LSTM Hybrid</div>
+            <div class="model-eval-type">Raw 6&times;200 Sequence Network (82.90%)</div>
+            <div class="eval-pred-row">
+              <div class="eval-pred-icon" id="cnnlstm-pred-icon">--</div>
+              <div>
+                <div class="eval-pred-label" id="cnnlstm-pred-class">Awaiting Stream</div>
+                <div class="eval-pred-conf" id="cnnlstm-pred-conf">Confidence: --%</div>
+              </div>
+            </div>
+            <div class="eval-match-indicator" id="cnnlstm-match-indicator">Pending</div>
+            <div class="eval-probas-mini" id="cnnlstm-probas-mini">
+              <!-- Dynamically generated mini probability bars -->
+            </div>
+            <div class="eval-footer-stat">Model Accuracy on Session: <strong id="cnnlstm-session-acc">--%</strong></div>
+          </div>
+
           <!-- Model Card 1: Optimized XGBoost -->
           <div class="model-eval-card" id="card-model-xgb">
-            <div class="model-eval-badge xgb-badge">Edge Champion</div>
+            <div class="model-eval-badge xgb-badge">Edge Tree</div>
             <div class="model-eval-name">Optimized XGBoost</div>
             <div class="model-eval-type">Gradient Boosted Decision Trees</div>
             <div class="eval-pred-row">
@@ -540,8 +586,8 @@
           <!-- Model Card 4: Postural Stability & Movement Quality -->
           <div class="model-eval-card" id="card-model-stab">
             <div class="model-eval-badge stab-badge">Clinical Quality</div>
-            <div class="model-eval-name">Stability & Smoothness</div>
-            <div class="model-eval-type">Force-Plate CoP Regressor (R²=1.0)</div>
+            <div class="model-eval-name">Stability &amp; Smoothness</div>
+            <div class="model-eval-type">MM-Motion Expert Regressor (RMSE 5.72)</div>
             <div class="stability-score-large" id="live-stab-score">--%</div>
             <div class="stability-category-pill" id="live-stab-category">Pending Stream</div>
             <div class="smoothness-row">
@@ -792,8 +838,9 @@
           <div class="form-group" style="margin:0;">
             <label for="batch-model-select">Select Model to Evaluate</label>
             <select id="batch-model-select" class="custom-select">
-              <option value="random_forest_opt">Random Forest (Baseline Champion)</option>
-              <option value="xgboost_opt">XGBoost (Optimized & Balanced)</option>
+              <option value="cnn_lstm" selected>CNN + LSTM Hybrid (Champion - 82.90%)</option>
+              <option value="xgboost_opt">XGBoost (Optimized &amp; Balanced - 81.38%)</option>
+              <option value="random_forest_opt">Random Forest (Optimized - 79.65%)</option>
               <option value="xgboost_transfer">Transfer-Learned XGBoost (Domain Adapted)</option>
             </select>
           </div>
@@ -801,10 +848,11 @@
           <div class="form-group" style="margin:0;">
             <label for="batch-sample-count">Number of Test Samples</label>
             <select id="batch-sample-count" class="custom-select">
-              <option value="50">50 Windows (Quick Smoke Test)</option>
-              <option value="100" selected>100 Windows (Standard Validation)</option>
-              <option value="250">250 Windows (Thorough Audit)</option>
-              <option value="500">500 Windows (Deep Evaluation)</option>
+              <option value="100">100 Windows (Stratified Quick Test)</option>
+              <option value="250" selected>250 Windows (Stratified Standard)</option>
+              <option value="500">500 Windows (Stratified Deep Audit)</option>
+              <option value="1000">1000 Windows (Extended Stratified)</option>
+              <option value="all">All Unseen Test Windows (Full Holdout)</option>
             </select>
           </div>
 
@@ -887,7 +935,7 @@
             <img src="/results/cop_sway_comparison.png" alt="CoP Sway Comparison">
           </div>
           <div style="margin-top:14px; font-size:0.82rem; color:var(--text-muted);">
-            <strong>Finding:</strong> Healthy stance exhibits a tight focal cluster (Sway Area &lt; 2.5 cm², Stability &gt; 90%). Post-ORIF ligament laxity produces wide multi-directional sway loops (Stability &lt; 35%).
+            <strong>Finding:</strong> Trained on real paired MM-Motion Noitom IMUs + clinical Expert Annotation scores (0–100) across 20 subjects (Test RMSE 5.72, Spearman ρ = 0.3774, using 72 gravity-invariant features).
           </div>
         </div>
 
@@ -895,13 +943,13 @@
         <div class="science-card">
           <h4>2. Kinematic Smoothness: RMS Jerk & SPARC</h4>
           <p>
-            Knowing <em>what</em> exercise a patient is doing is only half the diagnosis; clinicians must measure <em>movement quality</em>. We calculate <strong>RMS Jerk</strong> (the 3rd derivative of position, m/s³) and <strong>SPARC</strong> (Spectral Arc Length) over the Fourier spectrum to detect spastic muscle tremors and hesitation during ankle flexion.
+            Knowing <em>what</em> exercise a patient is doing is only half the diagnosis; clinicians must measure <em>movement quality</em>. We calculate <strong>RMS Jerk</strong> (the derivative of acceleration scaled by 9.80665 to m/s³) and normalized <strong>SPARC</strong> (Spectral Arc Length) up to 20 Hz to detect spastic tremors and hesitation during ankle flexion.
           </p>
           <div class="science-img-box">
             <img src="/results/smoothness_comparison.png" alt="Kinematic Smoothness Comparison">
           </div>
           <div style="margin-top:14px; font-size:0.82rem; color:var(--text-muted);">
-            <strong>Metric Verification:</strong> Fluid coordinated gait yields RMS Jerk of 2.23 m/s³, whereas post-operative compensatory spasms spike above 18.2 m/s³.
+            <strong>Metric Verification:</strong> Smooth 0.5 Hz motion yields RMS Jerk of 21.83 m/s³ (SPARC -1.706), whereas simulated 8 Hz spastic tremor spikes to 167.25 m/s³ (SPARC -2.422).
           </div>
         </div>
 
@@ -923,9 +971,10 @@
             For clinical and at-home adoption, the models cannot rely on cloud servers. We optimized and serialized the top models into ONNX format for native execution inside the AKIRA Android app using ONNX Runtime Mobile.
           </p>
           <ul class="stage-bullets" style="margin-top:16px;">
-            <li><strong>rehab_xgb.onnx (564 KB):</strong> Ultra-lightweight gradient boosting tree for battery-efficient mobile execution.</li>
-            <li><strong>rehab_rf.onnx (64.5 MB):</strong> High-capacity ensemble for clinical workstation evaluation.</li>
-            <li><strong>Hardware Sensor Stream (Phase 8):</strong> Arduino Nano 33 BLE / MPU6050 sampling at 100Hz synchronously over BLE, matching the PHYTMO calibration frame.</li>
+            <li><strong>rehab_cnn_lstm.onnx (1.24 MB — Primary Champion):</strong> Self-contained CNN + LSTM sequence model with baked channel standardization taking raw <code>[N, 6, 200]</code> 100 Hz IMU windows (zero 88-feature extraction required).</li>
+            <li><strong>rehab_xgb.onnx (7.3 MB) &amp; rehab_tl_xgb.onnx (7.5 MB):</strong> Gradient-boosted trees (88 features) for interpretable SHAP analysis and fast tree-based transfer adaptation.</li>
+            <li><strong>rehab_rf.onnx (144 MB) &amp; stability_regressor.onnx (4.3 MB):</strong> Class-balanced Random Forest (<code>zipmap=False</code>, 88 features) and MM-Motion Stability Regressor (72 gravity-invariant features).</li>
+            <li><strong>Dual-ESP32 Hardware Stream (Phase 8):</strong> Dual Seeed XIAO ESP32-C3 + MPU6050 wearables (<code>ESP32-REHAB-A</code> Tibia &amp; <code>ESP32-REHAB-B</code> Foot) streaming 28-byte packets at 100 Hz over BLE.</li>
           </ul>
         </div>
       </div>
@@ -948,7 +997,7 @@
 
   <!-- CDN Dependencies -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/ble-controller.js"></script>
+  <script src="js/app.js?v=2"></script>
+  <script src="js/ble-controller.js?v=2"></script>
 </body>
 </html>

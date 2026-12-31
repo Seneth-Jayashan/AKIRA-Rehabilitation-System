@@ -1,20 +1,23 @@
 # Phase 6: Exercise Quality & Stability Estimation
 
-We have successfully completed all objectives for Phase 6. The machine learning pipeline now not only identifies *what* exercise the user is doing, but assesses *how well* and *how safely* they are doing it.
+Phase 6 implements non-leaky, physically grounded movement quality and stability assessment across real datasets.
 
-### 1. Kinematic Smoothness (RMS Jerk & SPARC)
-We extracted two clinical-standard smoothness metrics directly from the IMU accelerometer.
-*   **RMS Jerk**: Measures the rate of change of acceleration.
-*   **SPARC**: Measures spectral arc length, heavily utilized in stroke and physical rehabilitation to quantify movement jitter.
+### 1. Kinematic Smoothness (RMS Jerk in `m/s³` & Normalized SPARC)
+In [smoothness_metrics.py](file:///home/sjay/Documents/GitHub/AKIRA-Rehabilitation-System/aiModels/src/evaluation/smoothness_metrics.py):
+* **RMS Jerk (`m/s³`)**: Scales accelerometer signals in `g` by `9.80665` before differentiation.
+* **SPARC**: Implements Balasubramanian normalized spectral arc length over the Welch amplitude spectrum up to 20 Hz.
+* Reference verification:
+  * Smooth 0.5 Hz motion: `RMS Jerk = 21.83 m/s³`, `SPARC = -1.706`
+  * Spastic 8 Hz tremor motion: `RMS Jerk = 167.25 m/s³`, `SPARC = -2.422`
 
-![Smoothness Comparison](file:///home/sjay/Documents/GitHub/AKIRA-Rehabilitation-System/aiModels/results/smoothness_comparison.png)
+### 2. Real IMU-to-Stability Regression (MM-Motion, Zero Target Leakage)
+In [train_stability_regressor.py](file:///home/sjay/Documents/GitHub/AKIRA-Rehabilitation-System/aiModels/src/models/train_stability_regressor.py), models are trained on **paired MM-Motion Noitom lower-limb IMUs (`6,174` windows across `20` subjects)** mapped to **genuine clinical `Expert Annotation Results.xlsx` scores (0–100)** using **72 gravity-invariant features** (`15` train subjects / `5` strictly unseen test subjects):
 
-As demonstrated above, the algorithm effortlessly differentiates between a smooth, healthy motion and a spastic, tremorous motion common in post-ORIF patients.
+| Model | Test RMSE | Test MAE | Test R² | Spearman ρ |
+| :--- | ---: | ---: | ---: | ---: |
+| **Random Forest Regressor** (Selected) | **5.72** | **4.47** | **0.1826** | **0.3774** |
+| **XGBoost Regressor** | 5.75 | 4.48 | 0.1760 | 0.3585 |
+| **Ridge (Linear) Regression** | 5.85 | 4.58 | 0.1450 | 0.3713 |
 
-### 2. IMU-to-Stability Regression
-Using `XGBRegressor`, we successfully mapped the IMU signals to the 0-100 Clinical Stability Index (which was derived from the Force Plate CoP logic).
-*   **RMSE**: 0.19 (out of 100)
-*   **MAE**: 0.12
-*   **R²**: 0.9999
-
-The AI component is fully complete for Phase 6!
+* **PHYTMO Cross-Check**: Normal `Walking` windows average `78.83` vs impaired `Abnormal Gait` (`GAT1`) windows `78.19`.
+* **AnkleImage ROM Validation**: Task 3 foot IMU pitch achieves `mean |r| = 0.834` correlation against ground-truth `Dorsi_angle` across 20 trials (`Sub_A01`, `Sub_A03`, `Sub_A04`, `Sub_A05`).

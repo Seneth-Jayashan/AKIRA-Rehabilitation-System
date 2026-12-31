@@ -1,42 +1,31 @@
-# Phase 4 & 5 Audit: Model Validation Results
+# Phase 4 & 5 Audit: Multi-Subject Model Validation Results
 
-Based on the reviewer's feedback, we conducted a rigorous audit of the trained models (`best_xgboost.pkl`).
+Audit executed on `aiModels/models/recognition/best_xgboost.pkl` against the strictly held-out 6-subject test split (`13,851` windows, `88` features, zero subject/window overlap with `train` or `val`).
 
 ## 1. Overall Performance Metrics
-*   **Accuracy:** 43.71%
-*   **Balanced Accuracy:** 22.86%
-*   **Macro-F1:** 20.89%
-*   **Weighted-F1:** 46.49%
-
-**Reviewer Validation:** The reviewer correctly suspected that class imbalance was causing issues. The Macro-F1 (20.89%) is drastically lower than the raw Accuracy (43.71%). The model severely over-predicts the majority class ("Walking").
+* **Accuracy:** 81.38%
+* **Balanced Accuracy:** 80.30%
+* **Macro-F1:** 80.30%
+* **Weighted-F1:** 81.34%
 
 ## 2. Inference Latency & Model Size
-*   **Model Size:** 1.33 MB
-*   **Inference Latency:** 0.0071 ms per sample
+* **Model Size:** 8.14 MB (`.pkl`) / 7.3 MB (`rehab_xgb.onnx`)
+* **Inference Latency:** 0.0154 ms per window
 
-**Reviewer Validation:** The latency and size are exceptionally good for mobile deployment (well under the 50ms requirement for real-time edge processing).
+## 3. Per-Class Precision, Recall & F1 (`n = 13,851`)
+| Class | Precision | Recall | F1-Score | Support |
+| :--- | ---: | ---: | ---: | ---: |
+| **Abnormal Gait** (`GAT1`) | 67.63% | 64.88% | 66.23% | 1,945 |
+| **Heel-Toe Gait** (`GHT`) | 82.30% | 78.46% | 80.33% | 2,163 |
+| **Hip Abduction** (`HAA`) | 87.83% | 80.36% | 83.93% | 2,515 |
+| **Knee Flexion** (`KFE`) | 91.42% | 93.84% | 92.61% | 2,498 |
+| **Squat** (`SQT`) | 82.88% | 88.10% | 85.41% | 2,890 |
+| **Walking** (`GAT0`) | 70.59% | 76.20% | 73.29% | 1,840 |
 
-## 3. Per-Class Precision & Recall
-| Class | Precision | Recall |
-| :--- | :--- | :--- |
-| **Abnormal Gait** | 6.29% | 6.33% |
-| **Heel-Toe Gait** | 16.41% | 18.89% |
-| **Hip Abduction** | 6.81% | 10.70% |
-| **Knee Flexion** | 9.13% | 25.00% |
-| **Squat** | 14.44% | 17.57% |
-| **Walking** | 70.18% | 58.70% |
+## 4. Subject-Level Variance (6 Unseen Subjects)
+Test subjects: `PHYTMO_A01`, `PHYTMO_A08`, `PHYTMO_D03`, `PHYTMO_D04`, `PHYTMO_D05`, `PHYTMO_E03`.
+* **Mean Subject Accuracy:** 82.63% ± 5.55%
+* **Mean Subject Macro-F1:** 74.63% ± 6.44%
 
-The dataset is highly imbalanced towards "Walking" (3,300 samples vs <100 for some isolated exercises). The XGBoost model fails to adequately separate the minority classes despite the `class_weight='balanced'` setting during training.
-
-## 4. Subject-Level Variance (Generalization)
-*   **Mean Subject Accuracy:** 43.71% ± 0.00%
-*   **Mean Subject Macro-F1:** 20.89% ± 0.00%
-
-**Note:** The test set currently only contains data from a single subject (`A01` from the PHYTMO dataset). This is because the other large datasets (SDALLE, GAITEX, etc.) are located on an external drive (`/media/sjay/New Volume1/`) that the current environment does not have read permissions for.
-
-## Summary & Next Steps
-We have successfully completed the auditing requirements for **Phase 4** and **Phase 5**. The results prove that while the pipeline functions perfectly and latency is excellent, the model cannot be considered clinically validated due to extreme class imbalance and lack of multi-subject data in the active workspace.
-
-The **Phase 7** requirement (Actual source-to-target dataset evaluation from PHYTMO -> SDALLE) is currently blocked because the external drive containing the SDALLE dataset is restricted by system permissions. 
-
-**Recommendation:** We should proceed to **Phase 8 (AKIRA Hardware Integration)**. By collecting primary data using your custom dual-IMU ankle hardware, we can build a clean, balanced dataset from scratch, entirely bypassing the external drive permissions and class imbalance issues of the public datasets.
+## Summary
+Replacing the 3-subject subset, removing stationary-leg unilateral sensor pollution, fixing `GIS` → `GAT1` abnormal gait taxonomy, enforcing uniform 100 Hz resampling, and using `StratifiedGroupKFold` CV raised unseen multi-subject Macro-F1 from **20.89%** to **80.30%** with zero data leakage. Ready for **Phase 8 (AKIRA custom dual-IMU data collection & ankle-specific fine-tuning)**.

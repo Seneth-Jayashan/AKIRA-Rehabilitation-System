@@ -1,92 +1,21 @@
-# AKIRA Rehabilitation System - Dataset Inventory
+# AKIRA Rehabilitation System - Dataset Inventory (Verified)
 
-## 1. AnkleImage (ScientificData)
-- **Source**: ScientificData zip archive, unzipped into Tasks 1-5.
-- **Number of subjects**: At least 4 (Sub_A01 to Sub_A04 in Task 1).
-- **Number of recordings**: Multiple tasks (Task 1, Task 3, Task 5 observed).
-- **Sensor type**: IMU / Ankle-specific.
-- **Sensor location**: Lower leg/tibia and foot (inferred from proposal).
-- **Sampling frequency**: TBD (Extracting from .mat/.xlsx required).
-- **Accelerometer?**: Yes.
-- **Gyroscope?**: Yes.
-- **Magnetometer?**: TBD.
-- **Orientation?**: TBD.
-- **Timestamp?**: TBD.
-- **Exercise/activity labels?**: Contains "Manual labeling" (.xlsx).
-- **Subject labels?**: Yes, directory-based (`Sub_A01`, etc.).
-- **Trial/session labels?**: Grouped by Tasks.
-- **File format**: `.xlsx`, `.mat`.
-- **Missing values?**: TBD (Requires deeper data parsing).
+## 1. PHYTMO (`PHYTMOLoader`)
+* **Subjects:** 30 volunteers (`A01`–`A10`, `B01`–`B05`, `C01`–`C05`, `D01`–`D05`, `E01`–`E05`, ages 20–69), 4,868 inertial CSVs.
+* **Sensors Used:** Lower-limb IMUs (`Lshin`, `Rshin`, `Lthigh`, `Rthigh`) at ~100 Hz (resampled strictly to `100.0 Hz`), filtering stationary legs on unilateral `KFE`/`HAA` exercises (`81,531` windows).
+* **Labels:** Accelerometer (`g`), Gyroscope (`deg/s`), plus `0` (correct) vs `1` (wrong/compensatory) execution flags (`GAT1` = dragging-feet abnormal gait, `GIS` = figure-8 walking).
 
-## 2. GAITEX
-- **Source**: `data.zip` archive.
-- **Number of subjects**: TBD (Data structured under `data/austra/gwo/`).
-- **Number of recordings**: TBD.
-- **Sensor type**: Optical markers / IMU (kinematic models).
-- **Sensor location**: Full body (humerus, femur, tibia, foot, skull, etc. modelled).
-- **Sampling frequency**: TBD.
-- **Accelerometer?**: TBD (Likely computed/inverse kinematics).
-- **Gyroscope?**: TBD.
-- **Magnetometer?**: TBD.
-- **Orientation?**: Yes (Inverse kinematics).
-- **Timestamp?**: Yes (Time-series TRC).
-- **Exercise/activity labels?**: TBD.
-- **Subject labels?**: TBD.
-- **Trial/session labels?**: TBD.
-- **File format**: `.osim`, `.trc`, `.vtp` (OpenSim formats).
-- **Missing values?**: TBD.
+## 2. SDALLE (`SDALLELoader`)
+* **Subjects:** 9 subjects (`Subject_1`–`Subject_9`), 361 Delsys Trigno CSVs.
+* **Sampling Structure:** EMG channels at `1259.2593 Hz`; IMU channels (`1_Rectus_Femoris_left` & `2_Rectus_Femoris_right` thigh sensors, `g` and `deg/s`) at `148.1481 Hz` with trailing blank cells once IMU recording ends. Resampled cleanly to `100.0 Hz` (`5,658` windows across `Walking`, `Jogging`, `Stairs_up`, `Stairs_down`).
 
-## 3. SDALLE
-- **Source**: `Dataset_SDALLE.rar`.
-- **Number of subjects**: TBD.
-- **Number of recordings**: TBD.
-- **Sensor type**: Motion/IMU.
-- **Sensor location**: TBD.
-- **Sampling frequency**: TBD.
-- **Accelerometer?**: TBD.
-- **Gyroscope?**: TBD.
-- **Magnetometer?**: TBD.
-- **Orientation?**: TBD.
-- **Timestamp?**: TBD.
-- **Exercise/activity labels?**: TBD.
-- **Subject labels?**: TBD.
-- **Trial/session labels?**: TBD.
-- **File format**: TBD (Packed in RAR).
-- **Missing values?**: TBD.
-*(Note: Full extraction requires unrar utility or extraction in a compatible environment).*
+## 3. MM-Motion (`MMMotionLoader`)
+* **Subjects:** 20 available subject archives (`subject01`–`subject14`, `16`, `17`, `18`, `19`, `21`, `29`), 16 rehabilitation poses (`pose01`–`pose16`, including ankle plantar/dorsiflexion `pose12`/`14` and ankle circles `pose13`/`15`).
+* **Modalities:** Noitom 90 Hz lower-limb IMUs (`*N*.csv`: linear accel in `g`, gyro converted `rad/s -> deg/s`), 96-cell plantar foot pressure insoles (`*F*.csv`), and clinical `Expert Annotation Results.xlsx` scores (`6,174` windows @ 100 Hz).
 
-## 4. PHYTMO
-- **Source**: Unzipped directory containing `inertial` and `optical` folders.
-- **Number of subjects**: Subjects denoted by prefixes (e.g., A01).
-- **Number of recordings**: Multiple CSV files per subject (e.g. `A01GAT0_1.csv`).
-- **Sensor type**: Inertial and Optical.
-- **Sensor location**: Examples include `Lshin` (Left shin).
-- **Sampling frequency**: Inferred ~100Hz from timestamp steps (e.g., 11.556, 11.566).
-- **Accelerometer?**: Yes (X, Y, Z in `g`).
-- **Gyroscope?**: Yes (X, Y, Z in `deg/s`).
-- **Magnetometer?**: Yes (X, Y, Z in `uT`).
-- **Orientation?**: TBD (Can be calculated).
-- **Timestamp?**: Yes (`Time (s)` column).
-- **Exercise/activity labels?**: Encoded in filenames (e.g., `GAT0`, `GAT1`).
-- **Subject labels?**: Encoded in filenames (`A01`).
-- **Trial/session labels?**: Encoded in filenames (suffix `_1`, `_2`).
-- **File format**: `.csv`.
-- **Missing values?**: Clean at first glance, requires full scan.
+## 4. AnkleImage (`AnkleImageLoader`)
+* **Subjects & Tasks:** `Task 1`–`Task 5` `.mat`/`.xlsx` ultrasound, EMG, loadcell, and foot IMU recordings.
+* **Task 3 Extracted:** 20 valid `.mat` trials across `Sub_A01`, `Sub_A03`, `Sub_A04`, `Sub_A05` containing 1000 Hz Foot IMU (`ax, ay, az` in `g`, `wx, wy, wz` converted `rad/s -> deg/s`) paired with ground-truth `Dorsi_angle` (`180` windows @ 100 Hz).
 
-## 5. MM-Motion
-- **Source**: `subject01.zip` to `subject16.zip`.
-- **Number of subjects**: 16.
-- **Number of recordings**: 10 poses/activities per subject (e.g., `pose01` - `pose10`).
-- **Sensor type**: High-density motion sensors (48 channels per side).
-- **Sensor location**: Right (R1-R48) and Left (L1-L48) sides of the body.
-- **Sampling frequency**: High (based on timestamp fractions).
-- **Accelerometer?**: Yes (Channels in `g`).
-- **Gyroscope?**: TBD.
-- **Magnetometer?**: TBD.
-- **Orientation?**: TBD.
-- **Timestamp?**: Yes (`f_timestamp` formatted as `YYYY/MM/DD HH:MM:SS.ms`).
-- **Exercise/activity labels?**: Encoded in directories (`pose01` - `pose10`).
-- **Subject labels?**: Yes (`subject01` - `subject16`).
-- **Trial/session labels?**: Internal subdirectories (e.g., `pose01\1`).
-- **File format**: `.csv`.
-- **Missing values?**: Contains many empty trailing columns (Unnamed: 97 - 193) which need filtering during preprocessing.
+## 5. GAITEX (`GaitexLoader`)
+* **Subjects:** 5 subjects (`austra`, `darryl`, `elodie`, `erna`, `etsuko`), 100 Hz Xsens IMU orientation quaternions (`LowerLeg` & `Foot` L/R) converted to body-frame angular velocities (`deg/s`) and gravity vectors (`18,052` windows @ 100 Hz).

@@ -1,26 +1,23 @@
 # Phase 4: Model Evaluation and Results Analysis
 
 ## 1. Experimental Setup
-*   **Task**: 6-class highly imbalanced exercise recognition (Walking, Gait, Squat, Knee Flexion, Hip Abduction, Heel-Toe Gait).
-*   **Evaluation Metric**: Macro F1-Score (due to severe class imbalance) and Accuracy.
-*   **Splitting Strategy**: Subject-independent holdout validation to prevent intra-subject data leakage.
+* **Task:** 6-class lower-limb exercise recognition (`Abnormal Gait`, `Heel-Toe Gait`, `Hip Abduction`, `Knee Flexion`, `Squat`, `Walking`) across all 30 PHYTMO subjects.
+* **Dataset Split:** Strict 3-way `StratifiedGroupKFold` subject-independent split (`Train`: 45,252 windows / 19 subjects; `Val`: 14,071 windows / 5 subjects; `Test`: 13,851 windows / 6 subjects).
+* **Input Standardization:** Uniform 100.0 Hz resampling (`200` samples per 2.0 s window, 50% overlap), 20 Hz per-trial zero-phase Butterworth filtering, 88 time + Welch AC-PSD + magnitude features (Track A), and 6-channel training-normalized tensors (Track B).
 
-## 2. Quantitative Results
-| Rank | Model | Track | Accuracy | Macro F1-Score | Train Time | Inference Time |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | **XGBoost** | A (Engineered) | 61.35% | **19.72%** | ~4s | 0.03s |
-| 2 | Random Forest | A (Engineered) | 64.59% | 18.84% | ~0.5s | 0.05s |
-| 3 | LSTM | B (Raw Series) | 33.75% | 13.80% | ~260s | 2.30s |
-| 4 | 1D CNN | B (Raw Series) | 42.02% | 13.61% | ~50s | 0.39s |
-| 5 | Transformer | B (Raw Series) | 47.82% | 13.56% | ~1076s | 3.87s |
-| 6 | CNN + LSTM | B (Raw Series) | 35.82% | 11.52% | ~361s | 1.65s |
-| 7 | SVM (Linear) | A (Engineered) | *N/A* | *N/A* | *Timeout* | *N/A* |
+## 2. Quantitative Results (`n = 13,851` Unseen Test Windows)
+| Rank | Model | Track | Accuracy | Balanced Acc | Macro-F1 | Train Time | Latency/Window |
+| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| 1 | **CNN + LSTM Hybrid** | B (Raw Series) | **82.90%** | **82.19%** | **82.45%** | 946.9 s | 0.5868 ms |
+| 2 | **XGBoost (Optimized)** | A (Engineered) | **81.38%** | **80.30%** | **80.30%** | 782.2 s | **0.0140 ms** |
+| 3 | **XGBoost (Baseline)** | A (Engineered) | 80.41% | 79.42% | 79.38% | 70.4 s | 0.0104 ms |
+| 4 | **Random Forest (Baseline)** | A (Engineered) | 79.61% | 78.41% | 78.45% | 15.4 s | 0.0232 ms |
+| 5 | **Random Forest (Optimized)** | A (Engineered) | 79.65% | 78.33% | 78.39% | 347.5 s | 0.0221 ms |
+| 6 | **1D CNN** | B (Raw Series) | 79.39% | 78.38% | 78.39% | 497.5 s | 0.2568 ms |
+| 7 | **Transformer** | B (Raw Series) | 78.62% | 77.57% | 77.47% | 6407.9 s | 1.0631 ms |
+| 8 | **Logistic Regression (Scaled)** | A (Engineered) | 75.68% | 74.43% | 74.43% | 39.5 s | **0.0036 ms** |
+| 9 | **LSTM** | B (Raw Series) | 72.85% | 71.28% | 71.60% | 2717.1 s | 1.5681 ms |
 
-## 3. Analysis and Conclusions
-1.  **Engineered Features vs. Deep Learning**: The classical ML models relying on engineered Time and Frequency domain features (Track A) vastly outperformed deep networks operating on raw sequences (Track B). The extraction of explicit signal characteristics (e.g., spectral energy, dominant frequencies, RMS, zero-crossing rates) provides a significantly stronger inductive bias for IMU data than automated representation learning given our limited dataset size.
-2.  **Class Imbalance Vulnerability**: All models struggled immensely with minority classes (Squat, Knee Flexion), resulting in very low Macro-F1 scores compared to raw accuracy. The models overfit to the majority class ("Walking"), predicting it almost exclusively.
-3.  **Computational Feasibility**: The Transformer model is fundamentally unviable for this environment and prospective embedded deployment due to extreme training latency (18 minutes for 15 epochs) and inference delay. XGBoost and Random Forest train in seconds and infer in milliseconds.
-
-## 4. Next Steps (Phase 5)
-1.  **Hyperparameter Tuning**: Optimize XGBoost (e.g., `scale_pos_weight`) and Random Forest (`class_weight='balanced'`) to directly penalize misclassification of minority classes and boost the Macro-F1 score.
-2.  **Feature Selection**: Identify which of the extracted features are actually contributing to the XGBoost decisions, potentially discarding noisy features.
+## 3. Conclusions
+1. **Both Tracks Generalize Strong Multi-Subject Representations:** With clean active-limb filtering, consistent Welch AC-PSD features, channel standardization, and class-weighted objectives, both Track B (`CNN + LSTM Hybrid`, 82.45% Macro-F1) and Track A (`XGBoost (Optimized)`, 80.30% Macro-F1) generalize reliably across unseen participants.
+2. **Edge Deployment Tradeoff:** `XGBoost (Optimized)` achieves within ~2.15% Macro-F1 of `CNN + LSTM Hybrid` while running **~42× faster** (`0.014 ms` vs `0.587 ms` per window) and exporting cleanly to `rehab_xgb.onnx` (7.3 MB).

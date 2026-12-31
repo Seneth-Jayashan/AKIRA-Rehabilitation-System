@@ -1,0 +1,26 @@
+{
+  "baseline_clean_test": {
+    "accuracy": 0.8138,
+    "macro_f1": 0.803
+  },
+  "ood_zero_shot": {
+    "accuracy": 0.7982,
+    "macro_f1": 0.7843
+  },
+  "ood_adapted_on_val": {
+    "accuracy": 0.7958,
+    "macro_f1": 0.7809
+  },
+  "clean_test_after_adaptation": {
+    "accuracy": 0.8069,
+    "macro_f1": 0.7944
+  },
+  "genuine_phytmo_to_sdalle": {
+    "sdalle_walking_windows": 2094,
+    "zero_shot_walking_recall": 0.0611,
+    "zero_shot_negative_walking_fpr": 0.0107,
+    "adapted_walking_recall_unseen_subjects": 0.9978,
+    "calibration_subjects": 3,
+    "eval_subjects": 6
+  }
+}

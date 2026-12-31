@@ -54,6 +54,8 @@ class BleManager @Inject constructor(
         DeviceSlot.B to PacketStatsTracker(targetHz = 100)
     )
     private val latestPacketBySlot = mutableMapOf<DeviceSlot, ImuPacket?>()
+    private val slotBootEpochOffsetMs = mutableMapOf<DeviceSlot, Long>()
+    private var lastEmittedTimestampMs: Long = 0L
 
     private val _dualConnectionState = MutableStateFlow(DualBleConnectionState())
     val dualConnectionState: StateFlow<DualBleConnectionState> = _dualConnectionState.asStateFlow()
@@ -369,6 +371,7 @@ class BleManager @Inject constructor(
         gattBySlot[targetSlot]?.close()
         gattBySlot[targetSlot] = null
         latestPacketBySlot.remove(targetSlot)
+        slotBootEpochOffsetMs.remove(targetSlot)
         trackerBySlot[targetSlot]?.reset()
 
         updateSlotState(targetSlot, BleConnectionState.Connecting)
@@ -405,6 +408,7 @@ class BleManager @Inject constructor(
         gattBySlot[slot]?.close()
         gattBySlot[slot] = null
         latestPacketBySlot.remove(slot)
+        slotBootEpochOffsetMs.remove(slot)
         updateSlotState(slot, BleConnectionState.Disconnected)
     }
 
@@ -423,6 +427,7 @@ class BleManager @Inject constructor(
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     updateSlotState(slot, BleConnectionState.Disconnected)
                     latestPacketBySlot.remove(slot)
+                    slotBootEpochOffsetMs.remove(slot)
                     g.close()
                     if (gattBySlot[slot] == g) {
                         gattBySlot[slot] = null
@@ -520,32 +525,53 @@ class BleManager @Inject constructor(
             handleIncomingPacket(characteristic.value ?: return)
         }
 
+        private fun alignTimestamp(slot: DeviceSlot, rawTimestampMs: Long): Long {
+            val now = System.currentTimeMillis()
+            val existingOffset = slotBootEpochOffsetMs[slot]
+            val offset = if (existingOffset == null || kotlin.math.abs((existingOffset + rawTimestampMs) - now) > 2000L) {
+                (now - rawTimestampMs).also { slotBootEpochOffsetMs[slot] = it }
+            } else {
+                existingOffset
+            }
+            val alignedTs = maxOf(offset + rawTimestampMs, lastEmittedTimestampMs + 1L)
+            lastEmittedTimestampMs = alignedTs
+            return alignedTs
+        }
+
         private fun handleIncomingPacket(value: ByteArray) {
             val packet = ImuPacketParser.parse(value) ?: return
 
             if (packet.isDualSensor) {
-                _imuPackets.tryEmit(packet)
+                val alignedTs = alignTimestamp(slot, packet.timestampMillis)
+                _imuPackets.tryEmit(packet.copy(timestampMillis = alignedTs))
             } else {
                 latestPacketBySlot[slot] = packet
-                val pktA = latestPacketBySlot[DeviceSlot.A]
-                val pktB = latestPacketBySlot[DeviceSlot.B]
-                val merged = ImuPacket(
-                    timestampMillis = packet.timestampMillis,
-                    s1Ax = pktA?.s1Ax ?: 0f,
-                    s1Ay = pktA?.s1Ay ?: 0f,
-                    s1Az = pktA?.s1Az ?: 0f,
-                    s1Gx = pktA?.s1Gx ?: 0f,
-                    s1Gy = pktA?.s1Gy ?: 0f,
-                    s1Gz = pktA?.s1Gz ?: 0f,
-                    s2Ax = pktB?.s1Ax ?: 0f,
-                    s2Ay = pktB?.s1Ay ?: 0f,
-                    s2Az = pktB?.s1Az ?: 0f,
-                    s2Gx = pktB?.s1Gx ?: 0f,
-                    s2Gy = pktB?.s1Gy ?: 0f,
-                    s2Gz = pktB?.s1Gz ?: 0f,
-                    isDualSensor = pktA != null && pktB != null
-                )
-                _imuPackets.tryEmit(merged)
+                val dualState = _dualConnectionState.value
+                val bothActive = dualState.deviceA is BleConnectionState.Connected &&
+                    dualState.deviceB is BleConnectionState.Connected &&
+                    latestPacketBySlot[DeviceSlot.A] != null
+                if (!(bothActive && slot != DeviceSlot.A)) {
+                    val pktA = latestPacketBySlot[DeviceSlot.A]
+                    val pktB = latestPacketBySlot[DeviceSlot.B]
+                    val alignedTs = alignTimestamp(slot, packet.timestampMillis)
+                    val merged = ImuPacket(
+                        timestampMillis = alignedTs,
+                        s1Ax = pktA?.s1Ax ?: 0f,
+                        s1Ay = pktA?.s1Ay ?: 0f,
+                        s1Az = pktA?.s1Az ?: 0f,
+                        s1Gx = pktA?.s1Gx ?: 0f,
+                        s1Gy = pktA?.s1Gy ?: 0f,
+                        s1Gz = pktA?.s1Gz ?: 0f,
+                        s2Ax = pktB?.s1Ax ?: 0f,
+                        s2Ay = pktB?.s1Ay ?: 0f,
+                        s2Az = pktB?.s1Az ?: 0f,
+                        s2Gx = pktB?.s1Gx ?: 0f,
+                        s2Gy = pktB?.s1Gy ?: 0f,
+                        s2Gz = pktB?.s1Gz ?: 0f,
+                        isDualSensor = pktA != null && pktB != null
+                    )
+                    _imuPackets.tryEmit(merged)
+                }
             }
 
             val tracker = trackerBySlot[slot] ?: return

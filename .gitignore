@@ -12,12 +12,16 @@ aiModels/datasets/processed/*.npy
 aiModels/datasets/processed/*.csv
 aiModels/datasets/ml_ready/*.npy
 aiModels/datasets/ml_ready/*.csv
+aiModels/datasets/stability_ready/*.csv
 aiModels/datasets/raw/
 
-# Trained Models (AI Models)
+# Trained Models (AI Models - keep binaries >100MB local-only for GitHub push safety)
 aiModels/models/*.pkl
 aiModels/models/*.pt
 aiModels/models/*.pth
+aiModels/models/mobile/rehab_rf.onnx
+aiModels/models/optimized/best_random_forest.pkl
+aiModels/models/recognition/best_random_forest.pkl
 
 # Android
 android/.gradle/

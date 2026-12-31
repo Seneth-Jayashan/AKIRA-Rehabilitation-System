@@ -2,6 +2,14 @@ pandas
 numpy
 scipy
 matplotlib
-rarfile
+seaborn
 scikit-learn
+xgboost
 torch
+joblib
+shap
+onnx
+onnxmltools
+skl2onnx
+rarfile
+pytest
